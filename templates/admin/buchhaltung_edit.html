@@ -83,8 +83,15 @@
         <select name="event_id" class="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm bg-white">
           <option value="">{% if zugeordnet %}– Zuordnung beibehalten –{% else %}– kein Event zugeordnet –{% endif %}</option>
           {% if zugeordnet %}<option value="0">– Zuordnung entfernen –</option>{% endif %}
-          {% for e in event_vorschlaege %}
-          <option value="{{ e.wert }}">{% include "admin/_bh_event_option.html" %}</option>
+          {% for gkey, gtitel in event_gruppen %}
+          {% set liste = event_vorschlaege | selectattr("gruppe", "equalto", gkey) | list %}
+          {% if liste %}
+          <optgroup label="{{ gtitel }}">
+            {% for e in liste %}
+            <option value="{{ e.wert }}">{% include "admin/_bh_event_option.html" %}</option>
+            {% endfor %}
+          </optgroup>
+          {% endif %}
           {% endfor %}
         </select>
         <p class="text-xs mt-1.5" style="color:var(--ink-4);">

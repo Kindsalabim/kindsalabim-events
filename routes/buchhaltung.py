@@ -143,7 +143,7 @@ def buchhaltung_list(request: Request, jahr: int = 0,
     return templates.TemplateResponse("admin/buchhaltung.html", tpl_context(
         request, monatsgruppen=monatsgruppen, anzahl=len(rechnungen),
         jahr=jahr, jahre=jahre, totals=totals, today=today_iso,
-        event_vorschlaege=event_vorschlaege, marken_filter=mfilter,
+        event_vorschlaege=event_vorschlaege, event_gruppen=EVENT_GRUPPEN, marken_filter=mfilter,
         offen_auto=request.query_params.get("offen", ""),
     ))
 
@@ -238,8 +238,10 @@ def _event_vorschlaege(db, mfilter, aktuelle_rechnung: int = None):
     # Alle noch nicht abgerechneten Events – auch ohne erfasste Kosten. Die Auswahl
     # stellt die Verknüpfung her (Voraussetzung für die Aufschlüsselung), nicht nur
     # das Vorbefüllen; ein Event ohne Bestellungen braucht sie genauso.
+    # Abgesagte Events werden nicht abgerechnet (Aykut 30.11.2026: Liste aufräumen)
     kandidaten = query_filter(
-        db.query(Event).filter(Event.datum >= grenze),
+        db.query(Event).filter(Event.datum >= grenze,
+                               (Event.status != "Abgesagt") | (Event.status == None)),  # noqa: E711
         Event.marke, mfilter, neutral_sichtbar=False).all()
     # Abgerechnet wird nach dem Event: das zuletzt gelaufene zuerst, danach die
     # noch bevorstehenden (aufsteigend) – Vorkasse-Rechnungen bleiben erreichbar.
@@ -266,8 +268,16 @@ def _event_vorschlaege(db, mfilter, aktuelle_rechnung: int = None):
             "summe": round(sum(material_je_event.get(t.id) or 0 for t in tage), 2),
             "fremd": round(fremd, 2), "marke": e.marke, "offen": offen,
             "kuenftig": tage[-1].datum > heute, "serie": False, "nur_tag": False,
+            "gruppe": _gruppe(tage), "serie_key": "",
             **extra,
         }
+
+    def _gruppe(tage):
+        """Überschrift in der Auswahl (Aykut 30.11.2026): gelaufen in den letzten
+        6 Wochen = „offen“, noch nicht (ganz) gelaufen = „kommend“, sonst „aelter“."""
+        if tage[-1].datum > heute:
+            return "kommend"
+        return "offen" if tage[-1].datum >= heute - timedelta(weeks=6) else "aelter"
 
     serien = {}
     for e in kandidaten:
@@ -285,14 +295,27 @@ def _event_vorschlaege(db, mfilter, aktuelle_rechnung: int = None):
             alle = sorted(serien[sid], key=lambda t: (t.datum, t.id))
             frei = [t for t in alle if t.id not in schon_abgerechnet]
             if len(frei) == len(alle):
-                vorschlaege.append(eintrag(frei, serie=True))
-                vorschlaege += [eintrag([t], nur_tag=True, wert=f"{t.id}-tag") for t in frei]
+                vorschlaege.append(eintrag(frei, serie=True, serie_key=str(sid)))
+                # Einzeltage stehen in derselben Gruppe wie ihre Serie
+                vorschlaege += [eintrag([t], nur_tag=True, wert=f"{t.id}-tag", serie_key=str(sid),
+                                        gruppe=vorschlaege[-1]["gruppe"])
+                                for t in frei]
             else:
                 # Ein Tag ist schon einzeln abgerechnet: die übrigen auch einzeln
                 vorschlaege += [eintrag([t]) for t in frei]
-        if len(vorschlaege) >= 60:
-            break
+    # Begrenzt wird nur die Gruppe „Älter“: Vorher schnitt eine feste Grenze von 60
+    # Einträgen die kommenden Events (Vorkasse) ganz ab, weil Vergangenes alles füllte
+    aelter = [v for v in vorschlaege if v["gruppe"] == "aelter"]
+    if len(aelter) > 60:
+        weg = {id(v) for v in aelter[60:]}
+        vorschlaege = [v for v in vorschlaege if id(v) not in weg]
     return vorschlaege
+
+
+# Reihenfolge und Überschriften der Gruppen in „Aus Event übernehmen“
+EVENT_GRUPPEN = [("offen", "Noch abzurechnen (gelaufen, letzte 6 Wochen)"),
+                 ("kommend", "Kommend (Vorkasse)"),
+                 ("aelter", "Älter")]
 
 
 # ── Fremdleistungen: Aufschlüsselung je Dienstleister ─────────────────────────
@@ -457,7 +480,8 @@ def buchhaltung_edit_form(rid: int, request: Request,
             .order_by(Event.datum).all() if zugeordnet else [])
     return templates.TemplateResponse("admin/buchhaltung_edit.html",
         tpl_context(request, r=r, zugeordnet=zugeordnet, zugeordnet_tage=tage,
-                    event_vorschlaege=_event_vorschlaege(db, admin_marke(db, user), rid)))
+                    event_vorschlaege=_event_vorschlaege(db, admin_marke(db, user), rid),
+                    event_gruppen=EVENT_GRUPPEN))
 
 
 @router.post("/{rid}/edit")

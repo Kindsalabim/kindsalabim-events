@@ -120,27 +120,76 @@
   <h2 class="text-sm font-semibold text-gray-700 mb-3">Neue Rechnung eintragen</h2>
   <form method="post" action="/admin/buchhaltung/neu">
     {% if event_vorschlaege %}
+    {# Aufgeräumt (Aykut 30.11.2026): Gruppen mit Überschrift, Suchfeld, Serien als
+       eine Zeile; die einzelnen Tage erst nach Auswahl der Serie #}
     <div class="mb-3">
-      <label class="block text-xs font-semibold mb-1" style="color:var(--ink-3);">Aus Event übernehmen <span class="font-normal">(optional – verknüpft die Rechnung mit dem Event und füllt Kunde, Fremdleistungen und Material vor. Nur verknüpfte Rechnungen lassen sich je Dienstleister aufschlüsseln. Zuletzt gelaufene Events zuerst; bereits abgerechnete stehen nicht in der Liste.)</span></label>
-      <select onchange="bhEventVorlage(this)" class="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm bg-white">
+      <label class="block text-xs font-semibold mb-1" style="color:var(--ink-3);">Aus Event übernehmen <span class="font-normal">(optional – verknüpft die Rechnung mit dem Event und füllt Kunde, Fremdleistungen und Material vor. Nur verknüpfte Rechnungen lassen sich je Dienstleister aufschlüsseln. Bereits abgerechnete und abgesagte Events stehen nicht in der Liste.)</span></label>
+      <input type="search" id="bh-event-suche" placeholder="Firma suchen …" oninput="bhEventSuche(this.value)"
+             class="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm bg-white mb-2">
+      <select id="bh-event-wahl" onchange="bhEventVorlage(this)" class="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm bg-white">
         <option value="">– Event wählen –</option>
-        {% for e in event_vorschlaege %}
-        <option data-id="{{ e.wert }}" data-kunde="{{ e.kunde_firma }}"
-                data-material="{{ '%.2f'|format(e.summe)|replace('.', ',') }}"
-                data-fremd="{{ '%.2f'|format(e.fremd)|replace('.', ',') }}">{% include "admin/_bh_event_option.html" %}</option>
+        {% for gkey, gtitel in event_gruppen %}
+        {% set liste = event_vorschlaege | selectattr("gruppe", "equalto", gkey) | rejectattr("nur_tag") | list %}
+        {% if liste %}
+        <optgroup label="{{ gtitel }}">
+          {% for e in liste %}
+          <option data-id="{{ e.wert }}" data-kunde="{{ e.kunde_firma }}" data-serie="{{ e.serie_key if e.serie else '' }}"
+                  data-material="{{ '%.2f'|format(e.summe)|replace('.', ',') }}"
+                  data-fremd="{{ '%.2f'|format(e.fremd)|replace('.', ',') }}">{% include "admin/_bh_event_option.html" %}</option>
+          {% endfor %}
+        </optgroup>
+        {% endif %}
         {% endfor %}
       </select>
+      <div id="bh-tage-box" class="hidden mt-2">
+        <label class="block text-xs font-semibold mb-1" style="color:var(--ink-3);">Mehrtägiges Event: abrechnen für</label>
+        <select id="bh-tage-wahl" onchange="bhTagWahl(this)" class="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm bg-white">
+          <option value="alle">alle Tage zusammen</option>
+          {% for e in event_vorschlaege if e.nur_tag %}
+          <option hidden data-serie="{{ e.serie_key }}" data-id="{{ e.wert }}" data-kunde="{{ e.kunde_firma }}"
+                  data-material="{{ '%.2f'|format(e.summe)|replace('.', ',') }}"
+                  data-fremd="{{ '%.2f'|format(e.fremd)|replace('.', ',') }}">nur {{ e.datum | de_date }}{% if e.fremd %} · Fremdl. {{ e.fremd | de_euro }} €{% if e.offen %} ({{ e.offen }} Rg. offen){% endif %}{% endif %}{% if e.summe %} · Material {{ e.summe | de_euro }} €{% endif %}</option>
+          {% endfor %}
+        </select>
+      </div>
       <input type="hidden" name="event_id" value="">
     </div>
     <script>
-      function bhEventVorlage(s){
-        var o = s.selectedOptions[0];
-        if (!o || !o.dataset.id) { return; }
-        var f = s.closest('form');
+      function bhUebernehmen(o, f){
         f.event_id.value = o.dataset.id;
         if (o.dataset.kunde && !f.kunde.value.trim()) f.kunde.value = o.dataset.kunde;
         if (o.dataset.material) f.materialkosten.value = o.dataset.material;
         if (o.dataset.fremd) f.fremdleistungen.value = o.dataset.fremd;
+      }
+      function bhEventVorlage(s){
+        var o = s.selectedOptions[0], box = document.getElementById('bh-tage-box'),
+            tage = document.getElementById('bh-tage-wahl');
+        tage.value = 'alle';
+        var serie = o && o.dataset.serie;
+        box.classList.toggle('hidden', !serie);
+        for (var i = 1; i < tage.options.length; i++) {
+          tage.options[i].hidden = tage.options[i].dataset.serie !== serie;
+        }
+        var f = s.closest('form');
+        if (!o || !o.dataset.id) { f.event_id.value = ''; return; }
+        bhUebernehmen(o, f);
+      }
+      function bhTagWahl(t){
+        var s = document.getElementById('bh-event-wahl');
+        var o = t.value === 'alle' ? s.selectedOptions[0] : t.selectedOptions[0];
+        if (o && o.dataset.id) bhUebernehmen(o, t.closest('form'));
+      }
+      function bhEventSuche(q){
+        q = q.trim().toLowerCase();
+        var s = document.getElementById('bh-event-wahl');
+        s.querySelectorAll('optgroup').forEach(function(g){
+          var sichtbar = 0;
+          g.querySelectorAll('option').forEach(function(o){
+            o.hidden = q && o.textContent.toLowerCase().indexOf(q) < 0;
+            if (!o.hidden) sichtbar++;
+          });
+          g.hidden = !sichtbar;
+        });
       }
     </script>
     {% endif %}
