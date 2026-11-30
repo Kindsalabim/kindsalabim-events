@@ -1023,16 +1023,40 @@ def _event_vorlage(q):
         privatkunde=(g("privat") == "1"))
 
 
+def _weitere_tage(text: str) -> list[dict]:
+    """`weitere_tage` aus dem AB-Fenster-Link des Assistenten (Vertrag 1.1a, 30.11.2026):
+    „YYYY-MM-DD[ HH:MM[-HH:MM]]“, durch „;“ getrennt. Zeiten nur im Raster ZEITEN,
+    unlesbare Einträge werden still übersprungen."""
+    zeiten = set(ZEITEN)
+    tage = []
+    for teil in (text or "").split(";"):
+        m = re.fullmatch(r"\s*(\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2})(?:\s*-\s*(\d{2}:\d{2}))?)?\s*", teil)
+        if not m:
+            continue
+        try:
+            date.fromisoformat(m.group(1))
+        except ValueError:
+            continue
+        start, ende = m.group(2) or "", m.group(3) or ""
+        tage.append({"datum": m.group(1), "start": start if start in zeiten else "",
+                     "ende": ende if ende in zeiten else "", "teamer": None, "kuenstler": None})
+    return tage
+
+
 @router.get("/events/new", response_class=HTMLResponse)
 def event_new(request: Request, db: Session = Depends(get_db), _=Depends(get_admin_user)):
     kunden = db.query(Kunde).order_by(func.lower(Kunde.firma)).all()
     q = request.query_params
     vorlage = _event_vorlage(q) if q.get("vorlage") else None
+    weitere = _weitere_tage(q.get("weitere_tage", "")) if vorlage else []
+    hinweis = ("Vorausgefüllt aus der Auftragsbestätigung. Bitte kurz prüfen und dann "
+               "speichern.") if vorlage else None
+    if weitere:
+        hinweis += (f" {len(weitere) + 1} Termintage erkannt, die weiteren stehen unter "
+                    "„Weitere Aktionstage“.")
     return templates.TemplateResponse("admin/event_form.html",
         tpl_context(request, event=vorlage, produkte_list=PRODUKTE_LIST, anlass_list=ANLASS_LIST,
-                    kunden=kunden, error=None,
-                    vorlage_hinweis=("Vorausgefüllt aus der Auftragsbestätigung. Bitte kurz "
-                                     "prüfen und dann speichern.") if vorlage else None))
+                    kunden=kunden, error=None, vorlage_hinweis=hinweis, vorlage_tage=weitere))
 
 
 @router.post("/events/new/aus-ab", response_class=HTMLResponse)
