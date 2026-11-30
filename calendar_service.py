@@ -353,6 +353,17 @@ def _dt(datum, zeit):
     return {"dateTime": f"{datum.isoformat()}T{zeit}:00", "timeZone": "Europe/Berlin"}
 
 
+def _endzeit(ev) -> str:
+    """Endzeit fürs Kalender-Ende. Fehlt sie bei einer reinen Zaubershow, gilt Start plus
+    1 Stunde (Aykut 30.11.2026, AB0647: AB nennt nur „15:30 Uhr“). Bei allen anderen
+    Events bleibt eine fehlende Endzeit ein Fehler, dort ist die Dauer nicht absehbar."""
+    if ev.endzeit:
+        return ev.endzeit
+    if ev.startzeit and _event_art(ev) == "Z":
+        return _plus_eine_stunde(ev.startzeit)
+    return ""
+
+
 def _event_body(ev) -> dict:
     return {
         "summary": _title(ev),
@@ -360,7 +371,7 @@ def _event_body(ev) -> dict:
         "description": _description(ev),
         "colorId": _color_id(ev),
         "start": _dt(ev.datum, ev.startzeit),
-        "end": _dt(ev.datum, ev.endzeit),
+        "end": _dt(ev.datum, _endzeit(ev)),
     }
 
 
@@ -415,7 +426,7 @@ def sync_event(ev):
     cid = _calendar_id(ev)
     if not cid:
         return f"Keine Kalender-ID für die Marke {ev.marke or '?'} hinterlegt."
-    if not (ev.datum and ev.startzeit and ev.endzeit):
+    if not (ev.datum and ev.startzeit and _endzeit(ev)):
         return "Datum oder Uhrzeit fehlt am Event."
     body = _event_body(ev)
     try:

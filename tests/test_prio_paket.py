@@ -225,3 +225,19 @@ def test_scoring_erinnerung_nach_einem_jahr(db):
         assert _run_scoring_erinnerungen(s) == 0
     finally:
         s.close()
+
+
+def test_bestellung_pdf_nennt_eigene_einsatzzeit():
+    # Aykut 30.11.2026: Kinderschminkerin hatte in der Anfrage 15–17 Uhr, in der
+    # Bestellung stand nur die Veranstaltungszeit
+    import io
+    import fitz
+    from bestellung import build_bestellung_pdf
+    a = _a_ns("Künstler")
+    a.einsatz_von, a.einsatz_bis = "15:00", "17:00"
+    pdf = build_bestellung_pdf(a, _ev_ns(), _d_ns(), "Pauschal 200 €", [])
+    text = "".join(s.get_text() for s in fitz.open(stream=io.BytesIO(pdf), filetype="pdf"))
+    assert "Deine Einsatzzeit" in text and "15:00–17:00 Uhr" in text
+    ohne = build_bestellung_pdf(_a_ns("Künstler"), _ev_ns(), _d_ns(), "Pauschal 200 €", [])
+    assert "Deine Einsatzzeit" not in "".join(
+        s.get_text() for s in fitz.open(stream=io.BytesIO(ohne), filetype="pdf"))

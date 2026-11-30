@@ -141,6 +141,13 @@ def build_bestellung_pdf(a, ev, d, verguetung: str, zusatz=None) -> bytes:
     zeilen = [
         ["Projekt", f"{ev.anlass or 'Event'} ({ev.marke})"],
         ["Datum / Zeit", f"{ev.datum.strftime('%d.%m.%Y')} · {ev.startzeit}–{ev.endzeit} Uhr"],
+    ]
+    # Eigenes Zeitfenster aus der Anfrage gehört auch in die Bestellung, sonst steht dort
+    # nur die Veranstaltungszeit (Rückfrage einer Kinderschminkerin, Aykut 30.11.2026)
+    from choices import einsatzzeit_text
+    if einsatzzeit_text(a):
+        zeilen.append(["Deine Einsatzzeit", einsatzzeit_text(a)])
+    zeilen += [
         ["Einsatzort", anfrage_ort(ev.veranstaltungsort, a.rolle_anfrage,
                                    _veranstaltungsort.anschrift(ev)[2]) or "—"],
         ["Leistung", leistung],

@@ -164,3 +164,19 @@ def test_nachtragen_findet_fehlenden_show_eintrag(monkeypatch):
         s.close()
     assert reload(Event, eid).show_kalender_event_id
     assert any(a[0] == "insert" and a[1].startswith("(Z)") for a in k.aufrufe)
+
+
+def test_reine_zaubershow_ohne_endzeit_dauert_eine_stunde(monkeypatch):
+    # Aykut 30.11.2026, AB0647: AB nennt nur „15:30 Uhr“ → Eintrag 15:30–16:30
+    _kalender_an(monkeypatch)
+    ev = _ev("Zaubershow", startzeit="15:30", endzeit="")
+    assert calendar_service.sync_event(ev) is None
+    assert ev.kalender_event_id
+    assert calendar_service._event_body(ev)["end"]["dateTime"].endswith("T16:30:00")
+
+
+def test_andere_events_ohne_endzeit_bleiben_ein_fehler(monkeypatch):
+    k = _kalender_an(monkeypatch)
+    ev = _ev("Zaubershow, Hüpfburg", endzeit="")
+    assert calendar_service.sync_event(ev) == "Datum oder Uhrzeit fehlt am Event."
+    assert not k.aufrufe
