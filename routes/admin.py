@@ -2529,6 +2529,26 @@ def _letztes_briefing_event(db: Session, ev: Event):
     return q.order_by(Event.datum.desc()).first()
 
 
+def _ort_aufteilen(ort) -> tuple:
+    """Event-Feld Veranstaltungsort → (Name, Straße, PLZ & Ort) fürs Briefing-Formular.
+    „Schlosspark Heltorf, Am Froschenteich 18A, 40489 Düsseldorf": ab der PLZ ist es
+    „PLZ & Ort", das Stück davor die Straße, alles noch davor der Name (Aykut 02.12.2026:
+    bisher landete der Name in der Straße und die Straße bei PLZ & Ort)."""
+    ort = (ort or "").strip()
+    m = re.search(r"\b\d{5}\b", ort)
+    if m:
+        davor = [t.strip() for t in ort[:m.start()].split(",") if t.strip()]
+        plz_ort = ort[m.start():].strip(" ,")
+    else:
+        teile = [t.strip() for t in ort.split(",") if t.strip()]
+        if len(teile) >= 3:
+            return teile[0], teile[1], ", ".join(teile[2:])
+        davor, plz_ort = teile[:1], ", ".join(teile[1:])
+    strasse = davor[-1] if davor else ""
+    name = ", ".join(davor[:-1])
+    return name, strasse, plz_ort
+
+
 def _alte_checkliste_als_ort(vor: dict, quelle, firma: str):
     """Checklisten von vor dem 12.11.2026 (cl_ort_gleich leer) hatten nur einen Block
     „Veranstaltungsort“, gespeichert in cl_firma_name/cl_strasse/cl_plz_ort. Im Formular
@@ -2553,9 +2573,8 @@ def briefing_edit(request: Request, event_id: int, uebernehmen: int = 0,
     vorbefüllt – gespeichert wird erst beim Absenden des Formulars."""
     ev = db.query(Event).filter(Event.id == event_id).first()
     if not ev: raise HTTPException(404)
-    # Veranstaltungsort grob in Straße / PLZ+Ort aufteilen (erster Komma-Trenner)
-    ort = (ev.veranstaltungsort or "").strip()
-    strasse_def, plz_ort_def = (ort.split(",", 1) + [""])[:2] if "," in ort else (ort, "")
+    from routes.checklist import serie_von
+    name_def, strasse_def, plz_ort_def = _ort_aufteilen(ev.veranstaltungsort)
     vor = {
         "ansprechpartner_name":  ev.cl_ansprechpartner_name  or ev.vor_ort_name or ev.kunde_kontakt or "",
         "ansprechpartner_mobil": ev.cl_ansprechpartner_mobil or ev.vor_ort_telefon or ev.kunde_telefon or "",
@@ -2565,9 +2584,9 @@ def briefing_edit(request: Request, event_id: int, uebernehmen: int = 0,
         # Veranstaltungsort: alte Events (cl_ort_gleich None) mit ausgefüllter Anschrift
         # hatten dort schon den Ort → „gleich"; sonst aus dem Event-Feld Veranstaltungsort
         "ort_gleich":  ev.cl_ort_gleich if ev.cl_ort_gleich is not None else bool(ev.cl_strasse),
-        "ort_name":    ev.cl_ort_name or "",
-        "ort_strasse": ev.cl_ort_strasse or ("" if ev.cl_ort_gleich else strasse_def.strip()),
-        "ort_plz_ort": ev.cl_ort_plz_ort or ("" if ev.cl_ort_gleich else plz_ort_def.strip()),
+        "ort_name":    ev.cl_ort_name or ("" if ev.cl_ort_gleich or ev.cl_ort_strasse else name_def),
+        "ort_strasse": ev.cl_ort_strasse or ("" if ev.cl_ort_gleich else strasse_def),
+        "ort_plz_ort": ev.cl_ort_plz_ort or ("" if ev.cl_ort_gleich else plz_ort_def),
         "aufbauort":   ev.cl_aufbauort  or (ev.outdoor_indoor or ""),
         "verpflegung": ev.cl_verpflegung or "",
         "teamkleidung": ev.cl_teamkleidung or ("Ja" if ev.teamkleidung else ""),
@@ -2597,7 +2616,8 @@ def briefing_edit(request: Request, event_id: int, uebernehmen: int = 0,
         else:
             _alte_checkliste_als_ort(vor, quelle, ev.kunde_firma)
     return templates.TemplateResponse("admin/briefing_edit.html", tpl_context(
-        request, ev=ev, vor=vor, quelle=quelle, uebernommen=uebernommen))
+        request, ev=ev, vor=vor, quelle=quelle, uebernommen=uebernommen,
+        serie=serie_von(db, ev)))
 
 
 @router.post("/events/{event_id}/checklist/edit")
@@ -2611,30 +2631,36 @@ def briefing_edit_save(
     teamkleidung: str = Form(""), parkplatz: str = Form(""),
     weitere_details: str = Form(""),
     wap_name: list = Form([]), wap_telefon: list = Form([]),
+    alle_tage: str = Form(""),
 ):
     ev = db.query(Event).filter(Event.id == event_id).first()
     if not ev: raise HTTPException(404)
-    ev.cl_ansprechpartner_name  = ansprechpartner_name
-    ev.cl_ansprechpartner_mobil = ansprechpartner_mobil
-    # Weitere Ansprechpartner: dasselbe Feld wie im Event-Formular (Aykut 25.11.2026)
-    ev.weitere_ansprechpartner  = weitere_ap_json(wap_name, wap_telefon)
-    ev.cl_firma_name            = firma_name
-    ev.cl_strasse               = strasse
-    ev.cl_plz_ort               = plz_ort
-    from routes.checklist import ort_speichern
-    ort_speichern(ev, ort_gleich == "Ja", ort_name, ort_strasse, ort_plz_ort)
-    # Auf-/Abbauzeiten (cl_aufbau_*/cl_abbau_*) bleiben unangetastet – sie gehören der
-    # Kunden-Checkliste; das Briefing nutzt sie nicht mehr.
-    ev.cl_aufbauort             = ", ".join(aufbauort)
-    ev.cl_verpflegung           = verpflegung
-    ev.cl_teamkleidung          = teamkleidung
-    ev.cl_parkplatz             = parkplatz
-    ev.cl_weitere_details       = weitere_details.strip() or None
-    # Markiert die Daten als vorhanden (Workflow „eingegangen"); Kunden-Einreichzeit bleibt erhalten
-    if not ev.cl_eingereicht_am:
-        ev.cl_eingereicht_am = datetime.now().strftime("%d.%m.%Y %H:%M") + " (selbst ausgefüllt)"
+    from routes.checklist import ort_speichern, serie_von
+    # Mehrtägig: standardmäßig für alle Termintage der Serie speichern, wie die
+    # Kunden-Checkliste. Haken raus = nur dieser Tag (Aykut 02.12.2026).
+    tage = (serie_von(db, ev) if alle_tage == "Ja" else []) or [ev]
+    for tag in tage:
+        tag.cl_ansprechpartner_name  = ansprechpartner_name
+        tag.cl_ansprechpartner_mobil = ansprechpartner_mobil
+        # Weitere Ansprechpartner: dasselbe Feld wie im Event-Formular (Aykut 25.11.2026)
+        tag.weitere_ansprechpartner  = weitere_ap_json(wap_name, wap_telefon)
+        tag.cl_firma_name            = firma_name
+        tag.cl_strasse               = strasse
+        tag.cl_plz_ort               = plz_ort
+        ort_speichern(tag, ort_gleich == "Ja", ort_name, ort_strasse, ort_plz_ort)
+        # Auf-/Abbauzeiten (cl_aufbau_*/cl_abbau_*) bleiben unangetastet – sie gehören der
+        # Kunden-Checkliste; das Briefing nutzt sie nicht mehr.
+        tag.cl_aufbauort             = ", ".join(aufbauort)
+        tag.cl_verpflegung           = verpflegung
+        tag.cl_teamkleidung          = teamkleidung
+        tag.cl_parkplatz             = parkplatz
+        tag.cl_weitere_details       = weitere_details.strip() or None
+        # Markiert die Daten als vorhanden (Workflow „eingegangen"); Kunden-Einreichzeit bleibt erhalten
+        if not tag.cl_eingereicht_am:
+            tag.cl_eingereicht_am = datetime.now().strftime("%d.%m.%Y %H:%M") + " (selbst ausgefüllt)"
     db.commit()
-    ev.status = auto_status(ev, db)
+    for tag in tage:
+        tag.status = auto_status(tag, db)
     db.commit()
     return RedirectResponse(f"/admin/events/{event_id}?briefing_edit=1", status_code=303)
 

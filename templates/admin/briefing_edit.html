@@ -194,6 +194,18 @@
         class="{{ tw }} resize-none">{{ vor.weitere_details }}</textarea>
     </div>
 
+    {# Mehrtägig: gemeinsam für alle Termintage speichern (Aykut 02.12.2026) #}
+    {% if serie %}
+    <div class="card p-4">
+      <label class="flex items-start gap-2 text-sm font-medium text-gray-700 cursor-pointer">
+        <input type="checkbox" name="alle_tage" value="Ja" checked class="rounded mt-0.5" style="accent-color: var(--brand-primary);">
+        <span>Für alle {{ serie|length }} Tage übernehmen
+          <span class="block text-xs font-normal text-gray-500 mt-0.5">{% for t in serie %}{{ t.datum | de_date }}{% if not loop.last %} · {% endif %}{% endfor %}<br>Haken raus, wenn diese Angaben nur für den {{ ev.datum | de_date }} gelten.</span>
+        </span>
+      </label>
+    </div>
+    {% endif %}
+
     <div class="flex items-center gap-3 pt-1">
       <button type="submit" class="btn-primary px-6 py-2.5">Briefing-Daten speichern</button>
       <a href="/admin/events/{{ ev.id }}" class="text-sm text-gray-500 hover:text-gray-600 px-3 py-2 transition-colors">Abbrechen</a>
