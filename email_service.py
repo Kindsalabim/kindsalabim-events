@@ -1187,6 +1187,18 @@ def _infoblatt_teamleiter(marke: str):
         return None
 
 
+def _lager_anleitung():
+    """Lager-Anleitung (Lageplan + digitaler Schlüssel) für den Logistiker, beide Marken
+    (Aykut 01.12.2026). Gebaut mit doku/build_lager_anleitung.py. Fehlt die Datei, geht
+    das Briefing trotzdem raus."""
+    import os
+    try:
+        with open(os.path.join("static", "lager-zugang-logistiker.pdf"), "rb") as f:
+            return ("Lager-Zugang Sophienstraße.pdf", f.read())
+    except OSError:
+        return None
+
+
 def send_briefing(dienstleister_list, event, base_url: str, anhaenge=None, externe=None,
                   regeln: str = None, pdf_hinweis: bool = False, rollen=None):
     cfg = get_config()
@@ -1368,6 +1380,11 @@ def send_briefing(dienstleister_list, event, base_url: str, anhaenge=None, exter
         anhaenge_d = anhaenge
         if is_tl and infoblatt:
             anhaenge_d = list(anhaenge or []) + [infoblatt]
+        # Logistiker: bei jedem Briefing die Lager-Anleitung dazu (Aykut 01.12.2026)
+        if getattr(event, "logistiker_id", None) and d.id == event.logistiker_id:
+            lager = _lager_anleitung()
+            if lager:
+                anhaenge_d = list(anhaenge_d or []) + [lager]
         _deliver(d.email, subject, _wrap(content, color, cfg), anhaenge_d)
 
 

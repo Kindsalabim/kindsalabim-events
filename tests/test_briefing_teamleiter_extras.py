@@ -44,3 +44,21 @@ def test_ohne_teamleiter_keine_extras():
     mails = _sende(ev, [dl])
     assert "Eventbericht ausfüllen" not in mails[0]["html"]
     assert mails[0]["anhaenge"] == []
+
+
+def test_logistiker_bekommt_lager_anleitung():
+    # Aykut 01.12.2026: bei jedem Briefing, beide Marken
+    for marke in ("Kindsalabim", "Knallfrosch"):
+        ev = briefing_event_ns(teamleiter_id=None, logistiker_id=3, marke=marke)
+        log = briefing_dl_ns(id=3, email="log@example.com")
+        teamer = briefing_dl_ns(id=4, vorname="Tina", email="teamer@example.com")
+        mails = {m["to"]: m for m in _sende(ev, [log, teamer])}
+        assert mails["log@example.com"]["anhaenge"] == ["Lager-Zugang Sophienstraße.pdf"]
+        assert mails["teamer@example.com"]["anhaenge"] == []
+
+
+def test_teamleiter_und_logistiker_zugleich():
+    ev = briefing_event_ns(teamleiter_id=1, logistiker_id=1)
+    tl = briefing_dl_ns(id=1, email="tl@example.com")
+    assert _sende(ev, [tl])[0]["anhaenge"] == ["Teamleiter-Infoblatt Kindsalabim.pdf",
+                                                "Lager-Zugang Sophienstraße.pdf"]
