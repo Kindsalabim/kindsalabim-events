@@ -385,6 +385,33 @@ class _Seite:
             self.col_y[spalte] = neu_y
 
 
+    def text_karte_voll(self, karte):
+        """Langer Freitext (nur eine „text“-Zeile) in voller Breite unter beiden Spalten.
+        Passt er nicht mehr auf die Seite, füllt er den Rest der Seite und geht auf der
+        nächsten als „… (Fortsetzung)“ weiter. Vorher rutschte die ganze Box allein in
+        die rechte Spalte von Seite 2, links blieb alles leer (Aykut 01.12.2026)."""
+        inhalt_w = self.W - 2 * self.marge - 8 * mm
+        zeilen = []
+        for absatz in str(karte["zeilen"][0][1]).split("\n"):
+            zeilen += simpleSplit(absatz, "Helvetica", 9.5, inhalt_w) or [""]
+        titel = karte["titel"]
+        while zeilen:
+            while zeilen and not zeilen[0].strip():   # keine Leerzeile am Anfang einer Box
+                zeilen.pop(0)
+            if not zeilen:
+                break
+            platz = min(self.col_y) - self.fuss_h - 13.5 * mm - 2.5 * mm - 1.2 * mm - 0.5 * mm
+            n = int(platz // _LH)
+            if n < 3 and len(zeilen) > n:      # zu wenig Platz für einen sinnvollen Anfang
+                self.seite_abschliessen()
+                self._kopf()
+                continue
+            teil, zeilen = zeilen[:n], zeilen[n:]
+            self.karte(0, {"titel": titel, "icon": karte.get("icon"),
+                           "zeilen": [("text", "\n".join(teil))]}, voll=True)
+            titel = f"{karte['titel']} (Fortsetzung)"
+
+
 def build_briefing_pdf(ev, dienstleister, externe=None, regeln=None, rollen=None,
                        zeiten=None) -> bytes:
     buf = io.BytesIO()
@@ -505,9 +532,16 @@ def build_briefing_pdf(ev, dienstleister, externe=None, regeln=None, rollen=None
     # ── Zeichnen: links dann rechts (Lesereihenfolge der Textextraktion bleibt so) ──
     for k in (datum_zeit, ansprechpartner, team, aktionen):
         seite.karte(0, k)
-    for k in (adresse, standort, rahmen, besonderes):
+    for k in (adresse, standort, rahmen):
         if k:
             seite.karte(1, k)
+    if besonderes:
+        # Passt „Besonderes“ noch in die rechte Spalte, bleibt es dort; sonst volle
+        # Breite unter beiden Spalten, bei Bedarf über die Seite hinweg fortgesetzt
+        if seite.col_y[1] - _karte_hoehe(besonderes, seite.karten_w) >= seite.fuss_h:
+            seite.karte(1, besonderes)
+        else:
+            seite.text_karte_voll(besonderes)
     # Rechnung als voll­breiter Bereich unten (klar sichtbar, je Marke eigene Adresse)
     seite.karte(0, rechnung, voll=True)
     seite.seite_abschliessen()
