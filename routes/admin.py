@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Request, Depends, Form, HTTPException, BackgroundTasks
+from fastapi import APIRouter, Request, Depends, Form, HTTPException, BackgroundTasks, File, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session, joinedload
@@ -2291,9 +2291,32 @@ def set_logistiker(
     db.commit()
     return RedirectResponse(f"/admin/events/{event_id}#wf-material", status_code=303)
 
+def _material_foto(foto) -> tuple | None:
+    """Optionales Handyfoto vom Material (Aykut 01.12.2026: Logistiker wollen sehen, wie
+    viel es ist, um das Auto vorzubereiten). Gedreht wie aufgenommen, auf 1600 px
+    verkleinert, als JPEG. Nicht gespeichert, nur Mail-Anhang. Unlesbar → None."""
+    if not foto or not getattr(foto, "filename", ""):
+        return None
+    try:
+        roh = foto.file.read()
+        if not roh:
+            return None
+        from PIL import Image, ImageOps
+        import io
+        img = ImageOps.exif_transpose(Image.open(io.BytesIO(roh))).convert("RGB")
+        img.thumbnail((1600, 1600), Image.LANCZOS)
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=80, optimize=True)
+        return ("Material.jpg", buf.getvalue())
+    except Exception as e:
+        print(f"[MATERIAL-FOTO] nicht lesbar: {type(e).__name__}: {e}")
+        return None
+
+
 @router.post("/events/{event_id}/material-bereit")
 def material_bereit(
     request: Request, event_id: int, background_tasks: BackgroundTasks,
+    foto: UploadFile = File(None),
     db: Session = Depends(get_db), _=Depends(get_admin_user),
 ):
     """Markiert das Material als abholbereit und benachrichtigt den zugeteilten Logistiker."""
@@ -2307,7 +2330,7 @@ def material_bereit(
     if log and log.email and "@" in log.email and not ev.material_bereit_gesendet:
         try:
             from email_service import send_material_bereit
-            send_material_bereit(ev, log)
+            send_material_bereit(ev, log, foto=_material_foto(foto))
             ev.material_bereit_gesendet = True
             mail_ok = True
         except Exception as e:

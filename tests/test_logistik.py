@@ -82,3 +82,64 @@ def test_cron_material_abhol_erinnerung():
     s.close()
     assert n >= 1
     assert reload(Event, eid).material_abhol_erinnerung_gesendet is True
+
+
+def _bild(breite=3000, hoehe=2000, drehen=False):
+    import io
+    from PIL import Image
+    img = Image.new("RGB", (breite, hoehe), (200, 120, 40))
+    buf = io.BytesIO()
+    if drehen:   # Handy hochkant: EXIF-Ausrichtung 6 = um 90° drehen
+        exif = Image.Exif(); exif[0x0112] = 6
+        img.save(buf, format="JPEG", exif=exif)
+    else:
+        img.save(buf, format="JPEG")
+    return buf.getvalue()
+
+
+def _fang(monkeypatch):
+    import email_service
+    gesendet = []
+    monkeypatch.setattr(email_service, "_deliver",
+                        lambda to, subject, html, anhaenge=None, marke=None:
+                        gesendet.append((to, html, anhaenge)))
+    return gesendet
+
+
+def test_material_bereit_mit_foto(admin, monkeypatch):
+    # Aykut 01.12.2026: Foto vom Material geht nur an den Logistiker, verkleinert
+    import io
+    from PIL import Image
+    gesendet = _fang(monkeypatch)
+    did = make_dienstleister(email="log-foto@example.com")
+    eid = make_event(material_mitnahme=True, logistiker_id=did)
+    r = admin.post(f"/admin/events/{eid}/material-bereit",
+                   files={"foto": ("IMG_1.jpg", _bild(drehen=True), "image/jpeg")},
+                   follow_redirects=False)
+    assert "material_bereit=1" in r.headers["location"]
+    (to, html, anhaenge), = gesendet
+    assert to == "log-foto@example.com"
+    assert "Foto vom Material" in html
+    name, daten = anhaenge[0]
+    img = Image.open(io.BytesIO(daten))
+    assert name == "Material.jpg" and max(img.size) <= 1600
+    assert img.height > img.width          # hochkant wie aufgenommen
+
+
+def test_material_bereit_ohne_foto_wie_bisher(admin, monkeypatch):
+    gesendet = _fang(monkeypatch)
+    did = make_dienstleister(email="log-ohne@example.com")
+    eid = make_event(material_mitnahme=True, logistiker_id=did)
+    admin.post(f"/admin/events/{eid}/material-bereit", follow_redirects=False)
+    (to, html, anhaenge), = gesendet
+    assert anhaenge is None and "Foto vom Material" not in html
+
+
+def test_material_bereit_kaputtes_foto_schickt_trotzdem(admin, monkeypatch):
+    gesendet = _fang(monkeypatch)
+    did = make_dienstleister(email="log-kaputt@example.com")
+    eid = make_event(material_mitnahme=True, logistiker_id=did)
+    r = admin.post(f"/admin/events/{eid}/material-bereit",
+                   files={"foto": ("x.jpg", b"kein bild", "image/jpeg")}, follow_redirects=False)
+    assert "material_bereit=1" in r.headers["location"]
+    assert gesendet[0][2] is None

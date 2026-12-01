@@ -866,8 +866,9 @@ def send_material_abhol_erinnerung(event, logistiker, logistik_transport: str = 
     _send(logistiker.email, subject, _wrap(content, color, cfg))
 
 
-def send_material_bereit(event, logistiker):
-    """Material steht im Lager bereit zur Abholung – an den zugeteilten Logistiker."""
+def send_material_bereit(event, logistiker, foto=None):
+    """Material steht im Lager bereit zur Abholung – an den zugeteilten Logistiker.
+    foto: optional (dateiname, bytes) – Handyfoto vom Material als Anhang."""
     cfg = get_config()
     color = _brand_color(event.marke)
     content = f"""
@@ -884,8 +885,15 @@ def send_material_bereit(event, logistiker):
         {_info_row('Material', event.material_info or '–')}
       </table>
     </div>"""
+    if foto:
+        content += """
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.6;">
+      📷 <strong>Im Anhang ist ein Foto vom Material.</strong> So siehst du, wie viel es ist,
+      und kannst dein Auto vorher vorbereiten (zum Beispiel Kofferraum frei räumen oder
+      Sitze umklappen).
+    </p>"""
     subject = f"📦 Material abholbereit: {event.anlass} am {de_date(event.datum)}"
-    _send(logistiker.email, subject, _wrap(content, color, cfg))
+    _deliver(logistiker.email, subject, _wrap(content, color, cfg), [foto] if foto else None)
 
 
 def send_checklist_email(event, base_url: str, serie=None):

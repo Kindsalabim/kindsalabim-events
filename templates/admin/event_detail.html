@@ -723,7 +723,13 @@
       {% if ev.material_bereit %}
       <span class="text-xs px-2 py-0.5 rounded-full" style="background:var(--c-success-bg);color:var(--c-success);">📦 als abholbereit gemeldet</span>
       {% else %}
-      <form method="post" action="/admin/events/{{ ev.id }}/material-bereit" onsubmit="return confirm('Den Logistiker benachrichtigen, dass das Material im Lager abholbereit ist?')">
+      <form method="post" action="/admin/events/{{ ev.id }}/material-bereit" enctype="multipart/form-data"
+            onsubmit="return confirm('Den Logistiker benachrichtigen, dass das Material im Lager abholbereit ist?')">
+        {# Optionales Foto, geht nur als Anhang an den Logistiker (Aykut 01.12.2026).
+           Erst Foto wählen, dann klicken – daher steht das Feld über dem Knopf #}
+        <label class="block text-xs mb-1" style="color:var(--ink-4);">Foto vom Material (optional):
+          <input type="file" name="foto" accept="image/*" class="text-xs">
+        </label>
         <button class="txt-link">📦 Material bereit zur Abholung</button>
       </form>
       {% endif %}
