@@ -60,7 +60,7 @@ def _run_einsatz_erinnerungen(db: Session) -> dict:
     count = 0
     for a in zusagen:
         try:
-            send_einsatz_erinnerung(a.dienstleister, a.event)
+            send_einsatz_erinnerung(a.dienstleister, a.event, a)
             a.einsatz_erinnerung_gesendet = True
             db.commit()   # pro Mail committen: ein Absturz mittendrin = kein Doppelversand
             count += 1

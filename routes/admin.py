@@ -2412,7 +2412,8 @@ def _briefing_versenden_async(event_id: int, base_url: str):
             print(f"[BRIEFING-PDF FEHLER] Event {event_id}: {e}")
         try:
             send_briefing(dienstleister, ev, base_url, anhaenge or None, externe=externe,
-                          regeln=regeln, pdf_hinweis=pdf_dabei, rollen=rollen)
+                          regeln=regeln, pdf_hinweis=pdf_dabei, rollen=rollen,
+                          zeiten=zeiten)
         except Exception as e:
             print(f"[BRIEFING-VERSAND FEHLER] Event {event_id}: {e}")
     finally:

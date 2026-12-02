@@ -675,7 +675,9 @@ def _gross(s: str) -> str:
     return s[:1].upper() + s[1:]
 
 
-def send_einsatz_erinnerung(dienstleister, event):
+def send_einsatz_erinnerung(dienstleister, event, anfrage=None):
+    """anfrage: die Zusage der Person; hat sie ein eigenes Zeitfenster, steht es unter
+    der Uhrzeit als „Deine Einsatzzeit" (Aykut 02.12.2026, wie in der Anfrage-Mail)."""
     cfg = get_config()
     color = _brand_color(event.marke)
     # Versand läuft über ein Fenster [heute, heute+2] – die Restzeit echt ausrechnen
@@ -691,7 +693,7 @@ def send_einsatz_erinnerung(dienstleister, event):
         {_info_row('Anlass', event.anlass)}
         {_info_row('Kunde', event.kunde_firma)}
         {_info_row('Datum', de_date(event.datum))}
-        {_info_row('Uhrzeit', f"{event.startzeit} – {event.endzeit} Uhr")}
+        {_einsatzzeit_rows(event, anfrage, "Uhrzeit")}
         {_info_row('Ort', event.veranstaltungsort)}
       </table>
     </div>
@@ -1012,15 +1014,25 @@ def _budget_row(budget):
     return _info_row('Budget', f"{de_euro(budget)} € pauschal (inkl. Fahrtkosten)")
 
 
-def _einsatzzeit_rows(event, anfrage) -> str:
+def _einsatzzeit_rows(event, anfrage, label: str = "Aktionszeit") -> str:
     """Zeitzeilen der Anfrage-Mail: immer die Aktionszeit; hat die Person ein eigenes
     Zeitfenster, steht darunter „Deine Einsatzzeit" (Aykut 12.11.2026)."""
-    zeilen = _info_row('Aktionszeit', f"{event.startzeit} – {event.endzeit} Uhr")
+    zeilen = _info_row(label, f"{event.startzeit} – {event.endzeit} Uhr")
     von = getattr(anfrage, "einsatz_von", None) if anfrage else None
     if von:
         bis = getattr(anfrage, "einsatz_bis", None)
         zeilen += _info_row('Deine Einsatzzeit', f"{von} – {bis} Uhr" if bis else f"ab {von} Uhr")
     return zeilen
+
+
+def _eigene_zeit_hinweis(zeit) -> str:
+    """Kasten oben im Briefing für Personen mit eigenem Zeitfenster."""
+    if not zeit:
+        return ""
+    return (f'<p style="margin:0 0 22px;padding:12px 16px;border-radius:8px;background:#fdf2f1;'
+            f'font-size:15px;color:#111827;line-height:1.5;">'
+            f'<strong style="color:{_ROT};">Deine Einsatzzeit: {_esc(zeit)}</strong><br>'
+            f'<span style="font-size:13px;color:#6b7280;">Die Zeiten unten gelten für das ganze Event.</span></p>')
 
 
 def _ort_fallback(event) -> str:
@@ -1217,7 +1229,11 @@ def _lager_anleitung():
 
 
 def send_briefing(dienstleister_list, event, base_url: str, anhaenge=None, externe=None,
-                  regeln: str = None, pdf_hinweis: bool = False, rollen=None):
+                  regeln: str = None, pdf_hinweis: bool = False, rollen=None, zeiten=None):
+    """zeiten: {dienstleister_id: „16:00–17:00 Uhr"} für Personen mit eigenem
+    Zeitfenster – steht im Team bei der Person und oben in ihrer eigenen Mail
+    (Aykut 02.12.2026, wie im Briefing-PDF)."""
+    zeiten = zeiten or {}
     cfg = get_config()
     color = _brand_color(event.marke)
     is_kf = event.marke == "Knallfrosch"
@@ -1243,6 +1259,8 @@ def send_briefing(dienstleister_list, event, base_url: str, anhaenge=None, exter
         sparte = sparte_label(m) if (rollen is None or rollen.get(m.id) == "Künstler") else ""
         if sparte:
             voll_name += f' <span style="color:#6b7280;font-weight:400;">{_esc(sparte)}</span>'
+        if zeiten.get(m.id):
+            voll_name += f' <span style="color:#6b7280;font-weight:400;">{_esc(zeiten[m.id])}</span>'
         if is_tl:
             name = (f'<strong style="color:{_ROT};">{rolle_wort}:</strong> '
                     f'<strong style="color:#111827;">{voll_name}</strong>')
@@ -1390,6 +1408,7 @@ def send_briefing(dienstleister_list, event, base_url: str, anhaenge=None, exter
         <p style="margin:0 0 22px;font-size:15px;color:#374151;line-height:1.6;">
           hier ist dein Briefing für das bevorstehende Event. Bitte lies es sorgfältig durch.
         </p>
+        {_eigene_zeit_hinweis(zeiten.get(d.id))}
         {karten}
         {tl_karte if is_tl else ""}
         {portal_btn}
