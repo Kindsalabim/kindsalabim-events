@@ -24,6 +24,8 @@ from anrede import geschlecht, kunden_anrede
     ("Dr. Anna Meier", "Hallo Frau Dr. Meier,"),
     ("Jan van der Berg", "Hallo Herr van der Berg,"),
     ("Frau Schmidt", "Hallo Frau Schmidt,"),        # steht schon da
+    ("Gaby Renz", "Hallo Frau Renz,"),              # Kurzform, Mail 02.12.2026
+    ("Gabi Renz", "Hallo Frau Renz,"),
 ])
 def test_eindeutige_vornamen(name, erwartet):
     assert kunden_anrede(name) == erwartet
@@ -74,3 +76,13 @@ def test_checklisten_mail_spricht_persoenlich_an(mails):
     assert "Hallo Herr Blade," in mails[-1][2]
     send_checklist_email(_event(""), "https://example.test")
     assert "Guten Tag," in mails[-1][2]
+
+
+def test_mail_absaetze_haben_schrift():
+    """Outlook erbt die Schrift nicht vom <body>: jeder Absatz trägt sie selbst."""
+    from email_service import _wrap
+    html = _wrap('<p style="margin:0;">Hallo Frau Renz,</p>', "#1a3a6b", {
+        "company_name": "X", "company_address": "Y", "company_email": "z@x.de"})
+    import re
+    absaetze = re.findall(r'<p style="[^"]*"', html)
+    assert absaetze and all("font-family:" in a for a in absaetze)

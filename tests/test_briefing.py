@@ -130,7 +130,7 @@ def _capture_briefing(marke, externe=None, mails=None):
 def test_briefing_rechnung_knallfrosch(mails):
     html = _capture_briefing("Knallfrosch", mails=mails)
     i = html.index("Rechnung senden an")
-    block = html[i:i + 400]
+    block = html[i:i + 800]
     assert "Malca &amp; Akmanoglu GbR" in block and "personal@knallfrosch-kinderevents.de" in block
     assert "Kindsalabim" not in block
 

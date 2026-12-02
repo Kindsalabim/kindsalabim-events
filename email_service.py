@@ -173,10 +173,10 @@ def _wrap(content: str, brand_color: str, cfg: dict, beide_logos: bool = False) 
 
         <!-- Body -->
         <tr>
-          <td style="background:#ffffff;padding:36px;border-radius:0 0 12px 12px;">
-            {content}
+          <td style="background:#ffffff;padding:36px;border-radius:0 0 12px 12px;font-family:{_SCHRIFT};">
+            {_mit_schrift(content)}
             <hr style="border:none;border-top:1px solid #f0f0f0;margin:32px 0">
-            <p style="margin:0;font-size:12px;color:#9ca3af;line-height:1.6;">
+            <p style="margin:0;font-family:{_SCHRIFT};font-size:12px;color:#9ca3af;line-height:1.6;">
               {foot_name} · {foot_addr}<br>
               <a href="mailto:{foot_mail}" style="color:#9ca3af;">{foot_mail}</a>
               {(' · ' + foot_phone) if foot_phone else ''}
@@ -189,6 +189,15 @@ def _wrap(content: str, brand_color: str, cfg: dict, beide_logos: bool = False) 
   </table>
 </body>
 </html>"""
+
+
+_SCHRIFT = "'Helvetica Neue',Helvetica,Arial,sans-serif"
+
+
+def _mit_schrift(html: str) -> str:
+    """Schrift an jeden Absatz: Outlook erbt sie nicht vom <body> und zeigt sonst Times
+    (Aykut 02.12.2026, Mail an Frau Renz: Anrede/Text in anderer Schrift als die Tabelle)."""
+    return html.replace('<p style="', f'<p style="font-family:{_SCHRIFT};')
 
 
 def _no_none(x) -> str:
@@ -742,7 +751,7 @@ def send_teamleiter_info(event):
 
     tel_row = _info_row('Telefon', tl_tel) if tl_tel else ""
     content = f"""
-    <p style="margin:0 0 8px;font-size:16px;color:#111827;">{anrede}</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.6;">{anrede}</p>
     <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.6;">
       bald ist es so weit – Ihr Event am <strong>{de_date(event.datum)}</strong> steht an.
       Wir freuen uns darauf!
@@ -912,7 +921,7 @@ def send_checklist_email(event, base_url: str, serie=None):
         termin_zeilen = (_info_row('Datum', de_date(event.datum))
                          + _info_row('Uhrzeit', f"{event.startzeit} – {event.endzeit} Uhr"))
     content = f"""
-    <p style="margin:0 0 8px;font-size:16px;color:#111827;">{anrede}</p>
+    <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.6;">{anrede}</p>
     <p style="margin:0 0 24px;font-size:15px;color:#374151;line-height:1.6;">
       vielen Dank für Ihre Buchung. Damit wir Ihr Event optimal vorbereiten können,
       bitten wir Sie, die folgende Checkliste auszufüllen.

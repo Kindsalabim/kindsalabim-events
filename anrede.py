@@ -20,7 +20,7 @@ christiane christina christine claire clara claudia cornelia cristina dagmar dam
 daniela deborah denise derya diana dilek dimitra dolores donna doris dorota dorothy
 dragana duygu ebru edith elena eleni elif elin elisabeth elke ella emel emilia emily
 emine emma erika esma esra eva evelyn ewa fadime fatima fatma femke filiz francesca
-francoise franziska frauke freya frida funda gabriele galina gamze georgia gerda gertrud
+francoise franziska frauke freya frida funda gabi gabriele gaby galina gamze georgia gerda gertrud
 gisela giulia gizem grace grazyna gudrun guel guelsen gönül gül gülsen hacer halina hana
 handan hande hanna hannah hannelore hatice hayriye heather hedwig heidi heike helen
 helene helga henriette hevin hiba hilal hilde holly huelya hülya ilse imke ines inge
