@@ -106,13 +106,25 @@ def verify_magic_token(token: str, db) -> Optional[object]:
         return None
     return d
 
+def tipp_token(dienstleister) -> str:
+    """Zusatz für Portal-Links in Mails: sagt der Login-Seite, wem die Mail gehörte, damit
+    sie die hinterlegte Adresse angedeutet zeigen kann (Carla Abate 03.12.2026: tippte
+    eine andere Adresse ein und bekam still keinen Link). Gibt nur die ID preis, signiert."""
+    return create_token({"tipp": dienstleister.id}, expires_minutes=60 * 24 * 365)
+
+
+def _portal_login_ziel(request: Request) -> str:
+    tipp = request.query_params.get("tipp")
+    return f"/portal/login?tipp={tipp}" if tipp else "/portal/login"
+
+
 def get_portal_user(request: Request):
     token = request.cookies.get("portal_token")
     if not token:
         raise HTTPException(status_code=status.HTTP_303_SEE_OTHER,
-                            headers={"Location": "/portal/login"})
+                            headers={"Location": _portal_login_ziel(request)})
     payload = decode_token(token)
     if not payload or payload.get("role") != "dienstleister":
         raise HTTPException(status_code=status.HTTP_303_SEE_OTHER,
-                            headers={"Location": "/portal/login"})
+                            headers={"Location": _portal_login_ziel(request)})
     return payload

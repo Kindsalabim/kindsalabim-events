@@ -48,6 +48,18 @@
       </div>
     </div>
 
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1.5">Anleitung für gebuchte Aktion</label>
+      <select name="aktion" class="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm bg-white focus-ring">
+        <option value="">— keine —</option>
+        {% for p in aktionen %}
+        <option value="{{ p }}" {% if a and a.aktion == p %}selected{% endif %}>{{ p }}</option>
+        {% endfor %}
+        {% if a and a.aktion and a.aktion not in aktionen %}<option value="{{ a.aktion }}" selected>{{ a.aktion }}</option>{% endif %}
+      </select>
+      <p class="text-xs text-gray-500 mt-1">Ist die Aktion bei einem Event gebucht, bekommt das Team diese Seite im Briefing und im Portal beim Job. Dafür muss sie für Dienstleister sichtbar und veröffentlicht sein.</p>
+    </div>
+
     <!-- Karten-Bild -->
     <div>
       <label class="block text-sm font-medium text-gray-700 mb-1.5">Karten-Bild</label>

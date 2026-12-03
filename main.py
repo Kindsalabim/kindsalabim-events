@@ -130,6 +130,7 @@ def run_migrations():
     wissen_columns = [
         ("parent_id",  "INTEGER"),
         ("cover_bild", "VARCHAR"),
+        ("aktion",     "VARCHAR"),
     ]
     for col, typedef in wissen_columns:
         add_column("wissensartikel", col, typedef)

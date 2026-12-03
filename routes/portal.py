@@ -49,10 +49,34 @@ def _stunden_bis_event(ev) -> float | None:
 
 # ── Login (Magic Link) ─────────────────────────────────────────────────────────
 
+def adresse_andeuten(email: str) -> str:
+    """„info@kinder-schminkies.de“ → „i…@k…-s….de“: je Wortteil nur der erste Buchstabe,
+    die Endung bleibt."""
+    if not email or "@" not in email:
+        return ""
+    lokal, domain = email.strip().rsplit("@", 1)
+    teile = domain.split(".")
+    endung = teile.pop() if len(teile) > 1 else ""
+    import re
+    kurz = lambda t: re.sub(r"[^-.]+", lambda m: m.group(0)[0] + "…", t)
+    return f"{kurz(lokal)}@{kurz('.'.join(teile))}" + (f".{endung}" if endung else "")
+
+
+def _email_tipp(tipp: str, db) -> str:
+    """Angedeutete Adresse zum Tipp-Zusatz aus einem Mail-Link, sonst ""."""
+    from auth import decode_token
+    daten = decode_token(tipp) if tipp else None
+    if not daten or "tipp" not in daten:
+        return ""
+    d = db.get(Dienstleister, daten["tipp"])
+    return adresse_andeuten(d.email) if d and d.aktiv and d.email else ""
+
+
 @router.get("/login", response_class=HTMLResponse)
-def portal_login(request: Request, sent: str = ""):
+def portal_login(request: Request, sent: str = "", tipp: str = "",
+                 db: Session = Depends(get_db)):
     return templates.TemplateResponse("portal/login.html",
-        tpl_context(request, sent=sent))
+        tpl_context(request, sent=sent, email_tipp=_email_tipp(tipp, db)))
 
 @router.post("/login")
 def portal_login_post(request: Request, db: Session = Depends(get_db),
@@ -75,7 +99,11 @@ def portal_login_post(request: Request, db: Session = Depends(get_db),
 def portal_magic_auth(token: str, next: str = "", db: Session = Depends(get_db)):
     d = verify_magic_token(token, db)
     if not d:
-        return RedirectResponse("/portal/login?error=1", status_code=303)
+        # Abgelaufener Link: Login-Seite trotzdem mit Adress-Tipp für diese Person
+        alt = db.query(Dienstleister).filter(Dienstleister.magic_token == token).first()
+        from auth import tipp_token
+        zusatz = f"&tipp={tipp_token(alt)}" if alt else ""
+        return RedirectResponse(f"/portal/login?error=1{zusatz}", status_code=303)
     # Token bleibt bis zum Ablauf gültig (kein Einmal-Link mehr): Handy + Laptop, zweiter
     # Klick und Link-Vorschau von Mailprogrammen dürfen den Login nicht kaputt machen.
     # 30-Tage-Session
@@ -157,6 +185,11 @@ def portal_briefing_pdf(event_id: int, db: Session = Depends(get_db),
 
 # ── Dashboard ──────────────────────────────────────────────────────────────────
 
+def _anleitungen_fuer(db, ev):
+    from routes.wissen import anleitungen_fuer
+    return anleitungen_fuer(db, ev)
+
+
 @router.get("", response_class=HTMLResponse)
 def portal_dashboard(request: Request, db: Session = Depends(get_db),
                      user=Depends(get_portal_user)):
@@ -226,6 +259,7 @@ def portal_dashboard(request: Request, db: Session = Depends(get_db),
         tpl_context(request, dienstleister=d,
                     anfragen_data=anfragen_data,
                     upcoming=upcoming, past=past, abgesagt=abgesagt,
+                    anleitungen={a.event.id: _anleitungen_fuer(db, a.event) for a in upcoming},
                     absage_gesperrt=absage_gesperrt,
                     berichte_offen=berichte_offen))
 

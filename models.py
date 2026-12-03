@@ -593,6 +593,9 @@ class Wissensartikel(Base):
     sortierung      = Column(Integer, default=0)
     parent_id       = Column(Integer, ForeignKey("wissensartikel.id"), nullable=True)
     cover_bild      = Column(String)                   # Pfad zum Karten-Bild (static/img/wissen/...)
+    # Gebuchte Aktion (z. B. „Lebkuchenherzen“), zu der dieser Artikel die Anleitung ist –
+    # dann steht er im Briefing und im Portal beim Job (Aykut 03.12.2026).
+    aktion          = Column(String)
     erstellt_am     = Column(String)                   # ISO-Datetime
     aktualisiert_am = Column(String)                   # ISO-Datetime
 

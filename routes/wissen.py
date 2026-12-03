@@ -79,6 +79,11 @@ def wissen_browse(request: Request, aid: int, db: Session = Depends(get_db), _=D
                     inhalt_html=render_markdown(a.inhalt) if a.inhalt else None, gesamt=None))
 
 
+def _aktionen():
+    from routes.admin import PRODUKTE_LIST
+    return [p for p in PRODUKTE_LIST if p != "Kein Material"]
+
+
 def _alle_als_parent_optionen(db):
     return db.query(Wissensartikel).order_by(Wissensartikel.titel).all()
 
@@ -87,7 +92,7 @@ def _alle_als_parent_optionen(db):
 def wissen_new(request: Request, parent: int = 0, db: Session = Depends(get_db), _=Depends(get_admin_user)):
     return templates.TemplateResponse("admin/wissen_form.html",
         tpl_context(request, a=None, parent_vorauswahl=parent or None,
-                    alle=_alle_als_parent_optionen(db)))
+                    alle=_alle_als_parent_optionen(db), aktionen=_aktionen()))
 
 
 @admin_router.post("/new")
@@ -96,7 +101,7 @@ def wissen_create(
     titel: str = Form(...), inhalt: str = Form(""),
     parent_id: str = Form(""), sichtbarkeit: str = Form("beide"),
     veroeffentlicht: bool = Form(False), sortierung: int = Form(0),
-    cover_bild: str = Form(""),
+    cover_bild: str = Form(""), aktion: str = Form(""),
 ):
     now = datetime.now().isoformat(timespec="seconds")
     a = Wissensartikel(
@@ -104,7 +109,7 @@ def wissen_create(
         parent_id=int(parent_id) if parent_id.strip().isdigit() else None,
         sichtbarkeit=sichtbarkeit if sichtbarkeit in ("admin", "dienstleister", "beide") else "beide",
         veroeffentlicht=veroeffentlicht, sortierung=sortierung,
-        cover_bild=cover_bild.strip() or None,
+        cover_bild=cover_bild.strip() or None, aktion=aktion.strip() or None,
         erstellt_am=now, aktualisiert_am=now,
     )
     db.add(a); db.commit()
@@ -118,7 +123,8 @@ def wissen_edit(request: Request, aid: int, db: Session = Depends(get_db), _=Dep
     if not a: raise HTTPException(404)
     return templates.TemplateResponse("admin/wissen_form.html",
         tpl_context(request, a=a, parent_vorauswahl=a.parent_id,
-                    alle=[x for x in _alle_als_parent_optionen(db) if x.id != aid]))
+                    alle=[x for x in _alle_als_parent_optionen(db) if x.id != aid],
+                    aktionen=_aktionen()))
 
 
 @admin_router.post("/{aid}/edit")
@@ -127,7 +133,7 @@ def wissen_update(
     titel: str = Form(...), inhalt: str = Form(""),
     parent_id: str = Form(""), sichtbarkeit: str = Form("beide"),
     veroeffentlicht: bool = Form(False), sortierung: int = Form(0),
-    cover_bild: str = Form(""),
+    cover_bild: str = Form(""), aktion: str = Form(""),
 ):
     a = db.query(Wissensartikel).filter(Wissensartikel.id == aid).first()
     if not a: raise HTTPException(404)
@@ -136,6 +142,7 @@ def wissen_update(
     a.sichtbarkeit = sichtbarkeit if sichtbarkeit in ("admin", "dienstleister", "beide") else "beide"
     a.veroeffentlicht = veroeffentlicht; a.sortierung = sortierung
     a.cover_bild = cover_bild.strip() or None
+    a.aktion = aktion.strip() or None
     a.aktualisiert_am = datetime.now().isoformat(timespec="seconds")
     db.commit()
     ziel = f"/admin/wissen/b/{a.parent_id}" if a.parent_id else "/admin/wissen"
@@ -231,6 +238,15 @@ def _portal_filter(q):
         Wissensartikel.veroeffentlicht == True,
         Wissensartikel.sichtbarkeit.in_(("dienstleister", "beide")),
     )
+
+
+def anleitungen_fuer(db, event):
+    """Für Dienstleister freigegebene Wissensartikel zu den gebuchten Aktionen des Events."""
+    gebucht = [x.strip() for x in (event.produkte or "").split(",") if x.strip()]
+    if not gebucht:
+        return []
+    return _portal_filter(db.query(Wissensartikel).filter(
+        Wissensartikel.aktion.in_(gebucht))).order_by(Wissensartikel.titel).all()
 
 
 @portal_router.get("", response_class=HTMLResponse)

@@ -2397,6 +2397,7 @@ def _briefing_versenden_async(event_id: int, base_url: str):
         externe = db.query(ExternerTeamer).filter(ExternerTeamer.event_id == event_id).all()
         from notifications import get_setting
         from choices import BRIEFING_REGELN_DEFAULT
+        from routes.wissen import anleitungen_fuer
         regeln = get_setting(db, "briefing_regeln", BRIEFING_REGELN_DEFAULT).strip() or None
         # Briefing zusätzlich als PDF an die Mail hängen – so kann der Teamer es
         # direkt aufs Handy speichern (offline, ohne Login).
@@ -2413,7 +2414,8 @@ def _briefing_versenden_async(event_id: int, base_url: str):
         try:
             send_briefing(dienstleister, ev, base_url, anhaenge or None, externe=externe,
                           regeln=regeln, pdf_hinweis=pdf_dabei, rollen=rollen,
-                          zeiten=zeiten)
+                          zeiten=zeiten,
+                          anleitungen=[(w.id, w.titel) for w in anleitungen_fuer(db, ev)])
         except Exception as e:
             print(f"[BRIEFING-VERSAND FEHLER] Event {event_id}: {e}")
     finally:

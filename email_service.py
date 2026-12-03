@@ -321,6 +321,14 @@ def _brand_color(marke: str) -> str:
     return "#1a7a1a" if marke == "Knallfrosch" else "#003864"
 
 
+def _mit_tipp(url: str, dienstleister) -> str:
+    """Portal-Link mit Adress-Tipp für die Login-Seite (siehe auth.tipp_token)."""
+    from auth import tipp_token
+    if getattr(dienstleister, "id", None) is None:
+        return url
+    return f"{url}{'&' if '?' in url else '?'}tipp={tipp_token(dienstleister)}"
+
+
 def send_magic_link(dienstleister, token: str, base_url: str):
     cfg = get_config()
     url = f"{base_url}/portal/auth/{token}"
@@ -372,7 +380,7 @@ def send_admin_reset(admin, token: str, base_url: str):
 
 def send_einladung(dienstleister, base_url: str):
     cfg = get_config()
-    login_url = f"{base_url}/portal/login"
+    login_url = _mit_tipp(f"{base_url}/portal/login", dienstleister)
     content = f"""
     <p style="margin:0 0 8px;font-size:16px;color:#111827;">Hallo {dienstleister.vorname},</p>
     <p style="margin:0 0 16px;font-size:15px;color:#374151;line-height:1.6;">
@@ -419,7 +427,7 @@ def send_gewerbeschein_erinnerung(dienstleister, base_url: str):
       Falls du dein Gewerbe noch nicht angemeldet hast: Das geht in der Regel auch bis zu
       6 Monate rückwirkend, wichtig ist nur, dass wir den Schein vor deinem ersten Event haben.
     </p>
-    <a href="{base_url}/portal/profil"
+    <a href="{_mit_tipp(base_url + '/portal/profil', dienstleister)}"
        style="display:inline-block;background:#003864;color:#ffffff;text-decoration:none;
               padding:14px 28px;border-radius:8px;font-size:15px;font-weight:600;">
       Gewerbeschein hochladen →
@@ -487,7 +495,7 @@ def send_agb_anfrage(dienstleister, base_url: str):
       Bitte lies sie einmal in Ruhe durch und bestätige sie kurz in deinem Profil.
       Dauert keine Minute.
     </p>
-    <a href="{base_url}/portal/profil"
+    <a href="{_mit_tipp(base_url + '/portal/profil', dienstleister)}"
        style="display:inline-block;background:#003864;color:#ffffff;text-decoration:none;
               padding:14px 28px;border-radius:8px;font-size:15px;font-weight:600;">
       Bedingungen lesen &amp; bestätigen →
@@ -552,7 +560,7 @@ def send_warteliste_nachrueckung(dienstleister, event, neue_frist):
         {_info_row('Bitte antworten bis', de_date(neue_frist))}
       </table>
     </div>
-    <a href="https://kindsalabim-events.onrender.com/portal"
+    <a href="{_mit_tipp('https://kindsalabim-events.onrender.com/portal', dienstleister)}"
        style="display:inline-block;background:{color};color:#ffffff;text-decoration:none;
               padding:14px 28px;border-radius:8px;font-size:15px;font-weight:600;">
       Jetzt zusagen →
@@ -634,7 +642,7 @@ def send_anfrage_geaendert(dienstleister, event, anfrage, neue_bestellung: bool 
       </table>
     </div>
     {_notiz_block(getattr(anfrage, "notiz", None))}
-    <a href="https://kindsalabim-events.onrender.com/portal"
+    <a href="{_mit_tipp('https://kindsalabim-events.onrender.com/portal', dienstleister)}"
        style="display:inline-block;background:{color};color:#ffffff;text-decoration:none;
               padding:14px 28px;border-radius:8px;font-size:15px;font-weight:600;">
       {knopf}
@@ -659,7 +667,7 @@ def send_erinnerung(dienstleister, event):
         {_info_row('Ort', event.veranstaltungsort)}
       </table>
     </div>
-    <a href="https://kindsalabim-events.onrender.com/portal"
+    <a href="{_mit_tipp('https://kindsalabim-events.onrender.com/portal', dienstleister)}"
        style="display:inline-block;background:{color};color:#ffffff;text-decoration:none;
               padding:14px 28px;border-radius:8px;font-size:15px;font-weight:600;">
       Jetzt antworten →
@@ -698,7 +706,7 @@ def send_einsatz_erinnerung(dienstleister, event, anfrage=None):
       </table>
     </div>
     <p style="margin:0 0 8px;font-size:14px;color:#374151;">Alle Details findest du in deinem Briefing und im Portal:</p>
-    <a href="https://kindsalabim-events.onrender.com/portal"
+    <a href="{_mit_tipp('https://kindsalabim-events.onrender.com/portal', dienstleister)}"
        style="display:inline-block;background:{color};color:#ffffff;text-decoration:none;
               padding:14px 28px;border-radius:8px;font-size:15px;font-weight:600;">
       Zum Portal →
@@ -1112,7 +1120,7 @@ def send_verfuegbarkeitsanfrage(dienstleister, event, anfrage_id: int, base_url:
 
     <p style="margin:20px 0 4px;font-size:13px;color:#9ca3af;">
       Der Link ist <strong>36 Stunden gültig</strong>. Danach kannst du dich jederzeit unter
-      <a href="{base_url}/portal/login" style="color:#6b7280;">{base_url}/portal/login</a> anmelden.
+      <a href="{_mit_tipp(base_url + '/portal/login', dienstleister)}" style="color:#6b7280;">{base_url}/portal/login</a> anmelden.
     </p>
     <p style="margin:0 0 0;font-size:14px;color:#6b7280;">
       Bitte antworte innerhalb von {ANFRAGE_FRIST_TAGE} Tagen.
@@ -1193,7 +1201,7 @@ def send_serie_anfrage(dienstleister, events, base_url: str, magic_url: str = ""
 
     <p style="margin:20px 0 4px;font-size:13px;color:#9ca3af;">
       Der Link ist <strong>36 Stunden gültig</strong>. Danach kannst du dich jederzeit unter
-      <a href="{base_url}/portal/login" style="color:#6b7280;">{base_url}/portal/login</a> anmelden.
+      <a href="{_mit_tipp(base_url + '/portal/login', dienstleister)}" style="color:#6b7280;">{base_url}/portal/login</a> anmelden.
     </p>
     <p style="margin:0 0 0;font-size:14px;color:#6b7280;">
       Bitte antworte innerhalb von {ANFRAGE_FRIST_TAGE} Tagen.
@@ -1228,9 +1236,27 @@ def _lager_anleitung():
         return None
 
 
+def _anleitung_karte(anleitungen, base_url: str, dienstleister, color: str) -> str:
+    if not anleitungen:
+        return ""
+    knoepfe = "".join(
+        f'<a href="{_mit_tipp(f"{base_url}/portal/wissen/{aid}", dienstleister)}" '
+        f'style="display:inline-block;background:{color};color:#ffffff;text-decoration:none;'
+        f'padding:11px 20px;border-radius:8px;font-size:14px;font-weight:600;margin:0 8px 8px 0;">'
+        f'{_esc(titel)} ansehen →</a>'
+        for aid, titel in anleitungen)
+    return _mail_card("Anleitung zu deiner Aktion", "", (
+        '<p style="margin:0 0 12px;font-size:14px;color:#374151;line-height:1.6;">'
+        'Bitte schau dir <strong>vor dem Event</strong> an, wie der Aufbau aussehen soll. '
+        'Mit Fotos und allen Schritten:</p>' + knoepfe), color)
+
+
 def send_briefing(dienstleister_list, event, base_url: str, anhaenge=None, externe=None,
-                  regeln: str = None, pdf_hinweis: bool = False, rollen=None, zeiten=None):
-    """zeiten: {dienstleister_id: „16:00–17:00 Uhr"} für Personen mit eigenem
+                  regeln: str = None, pdf_hinweis: bool = False, rollen=None, zeiten=None,
+                  anleitungen=None):
+    """anleitungen: [(wissensartikel_id, titel)] zu den gebuchten Aktionen – als Karte mit
+    Link ins Portal nach „Aktionen“, nicht für Künstler (Aykut 03.12.2026, Lebkuchenherzen).
+    zeiten: {dienstleister_id: „16:00–17:00 Uhr"} für Personen mit eigenem
     Zeitfenster – steht im Team bei der Person und oben in ihrer eigenen Mail
     (Aykut 02.12.2026, wie im Briefing-PDF)."""
     zeiten = zeiten or {}
@@ -1329,6 +1355,7 @@ def send_briefing(dienstleister_list, event, base_url: str, anhaenge=None, exter
 
     karten += _mail_card("Aktionen", ic("kreativaktion"),
         f'<p style="margin:0;font-size:14px;color:#111827;">{_esc(_no_none(event.produkte)) or "–"}</p>', color)
+    karten += "__ANLEITUNG__"   # je Person: Anleitungs-Karte direkt nach „Aktionen“
 
     # Standort & Parken – nur wenn Angaben vorhanden
     sp_rows = ""
@@ -1373,7 +1400,7 @@ def send_briefing(dienstleister_list, event, base_url: str, anhaenge=None, exter
     portal_btn = f"""
         {pdf_hinweis_html}
         <p style="margin:6px 0 8px;font-size:14px;color:#374151;">Deine Jobs findest du jederzeit in deinem Portal:</p>
-        <a href="{base_url}/portal" style="display:inline-block;background:{color};color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:8px;font-size:14px;font-weight:600;margin-bottom:8px;">Zum Portal →</a>"""
+        <a href="__PORTAL_URL__" style="display:inline-block;background:{color};color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:8px;font-size:14px;font-weight:600;margin-bottom:8px;">Zum Portal →</a>"""
 
     # Allgemeine Regeln – je „## "-Abschnitt eine eigene Karte
     regeln_html = ""
@@ -1409,9 +1436,10 @@ def send_briefing(dienstleister_list, event, base_url: str, anhaenge=None, exter
           hier ist dein Briefing für das bevorstehende Event. Bitte lies es sorgfältig durch.
         </p>
         {_eigene_zeit_hinweis(zeiten.get(d.id))}
-        {karten}
+        {karten.replace("__ANLEITUNG__", "" if (rollen or {}).get(d.id) == "Künstler"
+                        else _anleitung_karte(anleitungen, base_url, d, color))}
         {tl_karte if is_tl else ""}
-        {portal_btn}
+        {portal_btn.replace('__PORTAL_URL__', _mit_tipp(base_url + '/portal', d))}
         {regeln_html}"""
         anhaenge_d = anhaenge
         if is_tl and infoblatt:
