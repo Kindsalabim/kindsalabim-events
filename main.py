@@ -164,6 +164,8 @@ def run_migrations():
     add_column("events", "bericht_eltern_ok", "VARCHAR")
     add_column("kunden", "foto_freigabe", "VARCHAR")
     add_column("event_dateien", "social_gesendet_am", "VARCHAR")
+    for col in ("social_status", "social_status_am", "social_link", "social_plattform"):
+        add_column("event_dateien", col, "VARCHAR")
     add_column("events", "show_startzeit", "VARCHAR")
     add_column("events", "show_endzeit", "VARCHAR")
     add_column("events", "show_kalender_event_id", "VARCHAR")

@@ -25,6 +25,7 @@ SCHNITTSTELLEN = {
     "assistent.reservierung": ("Assistent meldet: Angebot mit Mr.-Magic-Programm verschickt", "ein"),
     "assistent.entwurf":  ("Events-App übergibt Kontakt an den Assistenten", "aus"),
     "social.quickpost":   ("Events-App schickt Eventfoto an die Social-App", "aus"),
+    "social.status":      ("Social-App meldet: Post freigegeben/veröffentlicht", "ein"),
 }
 
 # Eingehende Aufrufe des Assistenten (für die Middleware in main.py). Der Schlüssel ist

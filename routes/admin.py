@@ -1789,6 +1789,67 @@ def _stadt_kurz(ort: str) -> str:
     return calendar_service._stadt(ort or "")
 
 
+# ── Rückmeldung der Social-App (Vertrag 1.3a, 04.12.2026) ─────────────────────
+# Vorher erfuhr die Events-App nie, ob aus einem übergebenen Foto ein Post wurde.
+SOCIAL_STATUS = {"freigegeben", "veroeffentlicht", "verworfen"}
+_QUELLE_ID = re.compile(r"^event-(\d+)-datei-(\d+)$")
+
+
+def social_status_verarbeiten(secret: str, daten) -> tuple:
+    """Meldung der Social-App prüfen und am Foto speichern. Gibt (HTTP-Status,
+    Antwort) zurück; jeder Aufruf landet im Verbindungs-Monitor (social.status)."""
+    import hmac
+    import verbindungen
+    erwartet = get_config().get("social_api_secret") or ""
+    bezug = ""
+
+    def ende(code: int, antwort: dict, fehler: str = ""):
+        verbindungen.protokollieren("social.status", code < 400, code, fehler, bezug)
+        return code, antwort
+
+    if not erwartet or not hmac.compare_digest(str(secret or ""), erwartet):
+        return ende(401, {"detail": "Nicht autorisiert"}, verbindungen.fehlertext(401))
+    if not isinstance(daten, dict):
+        return ende(422, {"detail": "Kein JSON-Objekt"}, verbindungen.fehlertext(422))
+    treffer = _QUELLE_ID.match(str(daten.get("quelle_id") or ""))
+    status = daten.get("status")
+    if not treffer or status not in SOCIAL_STATUS:
+        return ende(422, {"detail": "quelle_id oder status ungültig"},
+                    f"{verbindungen.fehlertext(422)} quelle_id={str(daten.get('quelle_id'))[:60]!r} "
+                    f"status={str(status)[:30]!r}")
+    event_id, datei_id = int(treffer.group(1)), int(treffer.group(2))
+    bezug = f"event-{event_id}"
+    db = SessionLocal()
+    try:
+        d = db.query(EventDatei).filter(EventDatei.id == datei_id,
+                                        EventDatei.event_id == event_id).first()
+        if not d:
+            return ende(404, {"detail": "Foto nicht gefunden"},
+                        f"Foto {daten.get('quelle_id')} gibt es in der Events-App nicht (mehr).")
+        link = str(daten.get("link") or "").strip()
+        d.social_status = status
+        d.social_status_am = datetime.now().isoformat(timespec="seconds")
+        d.social_link = link[:500] if link.startswith(("http://", "https://")) else None
+        d.social_plattform = str(daten.get("plattform") or "")[:40] or None
+        db.commit()
+    finally:
+        db.close()
+    return ende(200, {"ok": True})
+
+
+@router.post("/api/social/status")
+async def api_social_status(request: Request):
+    """Die Social-App meldet Freigabe, Veröffentlichung oder Verwerfen eines Posts."""
+    from starlette.concurrency import run_in_threadpool
+    try:
+        daten = await request.json()
+    except Exception:
+        daten = None
+    code, antwort = await run_in_threadpool(
+        social_status_verarbeiten, request.headers.get("X-Social-Secret"), daten)
+    return JSONResponse(antwort, status_code=code)
+
+
 @router.post("/events/{event_id}/delete")
 def event_delete(event_id: int, background_tasks: BackgroundTasks,
                  db: Session = Depends(get_db), user=Depends(nur_inhaber)):

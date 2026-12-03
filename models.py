@@ -469,6 +469,11 @@ class EventDatei(Base):
     typ         = Column(String, nullable=False)   # "planung" oder "bericht_foto"
     uploaded_at = Column(String, nullable=False)   # ISO-Datetime
     social_gesendet_am = Column(String)            # an die Social-Media-App übergeben (Quick-Post)
+    # Rückmeldung der Social-App (Vertrag 1.3a): freigegeben / veroeffentlicht / verworfen
+    social_status      = Column(String)
+    social_status_am   = Column(String)            # ISO-Datetime der letzten Meldung
+    social_link        = Column(String)            # Link zum veröffentlichten Beitrag
+    social_plattform   = Column(String)
 
     event = relationship("Event", back_populates="dateien")
 

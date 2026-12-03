@@ -1352,7 +1352,16 @@
             <a href="{{ url }}" target="_blank" rel="noopener"
                class="absolute bottom-1.5 right-1.5 text-xs px-1.5 py-0.5 rounded"
                style="background:rgba(255,255,255,.9);color:var(--ink-2);">öffnen</a>
-            {% if foto.social_gesendet_am %}
+            {% if foto.social_status == "veroeffentlicht" and foto.social_link %}
+            <a href="{{ foto.social_link }}" target="_blank" rel="noopener"
+               class="absolute top-1.5 right-1.5 text-xs px-1.5 py-0.5 rounded"
+               style="background:var(--c-success-bg);color:var(--c-success);"
+               title="Veröffentlicht{% if foto.social_plattform %} auf {{ foto.social_plattform }}{% endif %} am {{ foto.social_status_am[:10] }} – Beitrag öffnen">veröffentlicht ↗</a>
+            {% elif foto.social_status %}
+            <span class="absolute top-1.5 right-1.5 text-xs px-1.5 py-0.5 rounded"
+                  style="{% if foto.social_status == 'verworfen' %}background:rgba(255,255,255,.9);color:var(--ink-4);{% else %}background:var(--c-success-bg);color:var(--c-success);{% endif %}"
+                  title="Meldung der Social-App{% if foto.social_plattform %} ({{ foto.social_plattform }}){% endif %} am {{ foto.social_status_am[:10] }}">{{ {"freigegeben": "freigegeben", "veroeffentlicht": "veröffentlicht", "verworfen": "verworfen"}[foto.social_status] }}</span>
+            {% elif foto.social_gesendet_am %}
             <span class="absolute top-1.5 right-1.5 text-xs px-1.5 py-0.5 rounded"
                   style="background:var(--c-success-bg);color:var(--c-success);">gesendet</span>
             {% endif %}
