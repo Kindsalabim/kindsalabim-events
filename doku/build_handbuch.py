@@ -405,6 +405,12 @@ story = [
         "fragt dann nach <b>Beginn/Ende der Zaubershow</b>; damit legt die App einen zweiten Kalender-Eintrag "
         "<b>(Z)</b> zur Show-Uhrzeit an – der Tag ist für dich als belegt erkennbar, auch im Anfrage-Assistenten. "
         "Fehlt die Uhrzeit, warnt die Event-Seite.",
+        "<b>Aktionen &amp; Bestellbedarf:</b> Ist eine Material-Aktion gebucht (Bastelaktion, Buttonmaschine, "
+        "Prickeln, Knusperhäuschen, Lebkuchenherzen, Fotoaktion) oder Material-Mitnahme angehakt, gilt das "
+        "Event automatisch als &bdquo;Bestellung nötig&ldquo;; ein Hand-Schalter überstimmt das in beide Richtungen.",
+        "<b>Aus der Auftragsbestätigung:</b> Bringt der E-Mail-Assistent ein vorausgefülltes &bdquo;Neues "
+        "Event&ldquo;, stehen weitere Aktionstage sowie die Zahl der Teamer und Künstler je Tag schon drin – "
+        "kurz prüfen, speichern.",
     ]),
     *shots("event_neu", 150, "Neues Event anlegen: Grunddaten, Kundendaten mit Privatkunde-Häkchen, vor Ort, Produkte."),
 
@@ -422,6 +428,12 @@ story = [
         "ideal für Stammkunden, die jedes Jahr buchen) und dezent <b>Löschen</b> (landet im Papierkorb).",
         "Abgeschlossene/abgesagte Events sind gegen versehentliche Änderungen <b>gesperrt</b> – "
         "&bdquo;Bearbeitung entsperren&ldquo; hebt das gezielt auf.",
+        "<b>Aufgeräumte Reihenfolge:</b> Die Karten stehen in Workflow-Reihenfolge; Event-Details und "
+        "Kunde sind aufklappbar. Die Auftragsbestätigung hat eine eigene Karte vor dem Abschluss.",
+        "<b>Team-Bereich zweigeteilt:</b> links die Teamer, rechts die Künstler je gebuchter Aktion. "
+        "Teamleitung und Logistiker speichern sich beim Auswählen sofort, ohne extra Knopf.",
+        "<b>Workflow-Leiste auch im Dashboard:</b> Jede Event-Karte zeigt die Leiste statt eines Status-"
+        "Etiketts. Offene Schritte sind dunkel, nicht nötige Schritte (z. B. keine Bestellung) schraffiert.",
     ]),
     *shots("event_detail", 150, "Event-Seite: Workflow-Leiste, Karten, Bestellungen, Team-Anfragen, Briefing, Abschluss."),
 
@@ -455,6 +467,11 @@ story = [
         "<b>Anrede:</b> Mails an Kunden sprechen mit &bdquo;Hallo Frau Schero,&ldquo; bzw. &bdquo;Hallo Herr "
         "Blade,&ldquo; an, wenn der Vorname eindeutig ist. Bei Namen, die es für beide Geschlechter gibt, "
         "steht der volle Name. Geraten wird nie.",
+        "<b>Firma und Veranstaltungsort getrennt:</b> Die Checkliste fragt Firmendaten und Veranstaltungsort "
+        "getrennt ab; für die Rechnung lassen sich <b>E-Rechnung (X-Rechnung/ZUGFeRD)</b> und eine "
+        "<b>Leitweg-ID</b> ankreuzen. Besondere Rechnungsangaben stehen dann als Hinweis in der Abschluss-Karte.",
+        "Die Info-Mail mit der Teamleitung geht <b>14 Tage</b> vor dem Event an den Kunden (einmal, kein "
+        "Neuversand bei Teamleiter-Wechsel).",
     ]),
     *shots("checkliste", 95, "Die öffentliche Kunden-Checkliste (Handy-Ansicht) – unten die Karte „Für die Rechnung“."),
 
@@ -494,6 +511,13 @@ story = [
         "reaktiviert die App die älteste Wartelisten-Anfrage, setzt eine neue Frist (2 Tage) und "
         "verschickt die Anfrage erneut. Nur wenn für die Rolle gar kein Bedarf hinterlegt ist "
         "(z. B. reines Zaubershow-Event), greifen diese Regeln nicht.",
+        "<b>Hinweis je Anfrage:</b> ein Freitext (z. B. wie mehrere Aktionen aufgeteilt sind), den die "
+        "Person in Mail und Portal sieht. Die Felder für die eigene Aktionszeit erscheinen erst nach dem Häkchen.",
+        "<b>Mehrtägige Aufträge:</b> Beim Anfragen gibt es zwei Knöpfe, &bdquo;Nur für diesen Termin&ldquo; "
+        "und &bdquo;Für alle N Termine&ldquo;. Mit dem Schalter <b>&bdquo;Nur komplett vergeben&ldquo;</b> an der "
+        "Serie sieht die Person alle Tage als eine Karte und sagt für alle zusammen zu oder ab.",
+        "Der KI-Vorschlag für die Besetzung steht als Textzeile da und öffnet das Anfrage-Formular – "
+        "es wird nichts sofort verschickt.",
     ]),
 
     Paragraph("7. Bestellungen &amp; Material", H2),
@@ -504,6 +528,12 @@ story = [
         "Karte <b>&bdquo;Bestellungen&ldquo;</b>: jede Bestellung mit Bezeichnung + Betrag erfassen – die Summe "
         "&bdquo;Materialkosten gesamt&ldquo; wird später in der Buchhaltung vorgeschlagen (Kapitel 13).",
         "&bdquo;Als bestellt markieren&ldquo; hakt den Workflow-Schritt ab.",
+        "Die automatische <b>Bestellung an den Dienstleister</b> (PDF) trägt das Logo als Briefkopf, einen "
+        "Rechnungshinweis und bei eigener Aktionszeit &bdquo;Deine Einsatzzeit&ldquo;.",
+        "<b>&bdquo;Material bereit zur Abholung&ldquo;</b> kann ein Foto vom Material mitschicken (nur als "
+        "Mail-Anhang an den Logistiker, wird nicht gespeichert).",
+        "Der <b>Logistiker</b> bekommt mit jedem Briefing die Lager-Anleitung als PDF (Lageplan + digitaler "
+        "Schlüssel). Den Schlüssel-Link selbst schickst du weiter selbst.",
     ]),
 
     Paragraph("8. Briefing &amp; Dienstleister-Portal", H2),
@@ -536,6 +566,20 @@ story = [
         "<b>Zusage-Sperre:</b> Ohne DSGVO-Einwilligung + Gewerbeschein kann ein Dienstleister keine "
         "Jobs annehmen (Absagen geht immer). Das Portal zeigt ihm dauerhaft einen Hinweis; zusätzlich "
         "erinnert ihn die App wöchentlich per Mail an den fehlenden Gewerbeschein.",
+        "<b>Briefing bearbeiten:</b> Der Veranstaltungsort aus dem Event wird sauber in Name / Straße / "
+        "PLZ &amp; Ort aufgeteilt. Bei mehrtägigen Aufträgen gilt das Häkchen <b>&bdquo;Für alle N Tage "
+        "übernehmen&ldquo;</b> (Standard an); ohne Haken nur für diesen Tag. Verschickt wird weiter je Tag. "
+        "Dort lassen sich auch weitere Ansprechpartner ergänzen und die Verpflegungs-Frage abwählen.",
+        "<b>Eigene Einsatzzeit:</b> Hat jemand ein eigenes Zeitfenster, steht es in der Einsatz-Erinnerung "
+        "(2 Tage vorher) und oben in seiner Briefing-Mail (&bdquo;Deine Einsatzzeit&ldquo;) sowie im Team.",
+        "<b>Anleitung zur gebuchten Aktion:</b> Ist in der Wissensdatenbank eine Seite einer Aktion "
+        "zugeordnet (Kapitel 17), bekommen Teamer im Briefing nach der Karte &bdquo;Aktionen&ldquo; einen "
+        "Knopf zur Anleitung und im Portal einen Knopf unter dem Briefing-PDF. Künstler sehen das nicht; "
+        "ohne passende Seite erscheint nichts.",
+        "<b>Anmelde-Hilfe im Portal:</b> Der Anmelde-Link ist 36 Stunden gültig und mehrfach nutzbar. Wer "
+        "über einen Link aus einer Mail kommt, sieht auf der Login-Seite die hinterlegte Adresse "
+        "angedeutet (z. B. i…@k…-s….de); sonst steht dort &bdquo;Nimm die E-Mail-Adresse, an die wir dir "
+        "auch die Anfragen schicken&ldquo;.",
     ]),
     Paragraph("Im Portal sieht der Dienstleister bei <b>zugesagten Einsätzen</b> jetzt auch sein "
               "<b>Budget</b> und seine <b>eigene Aktionszeit</b> – vorher stand das Budget nur an der "
@@ -780,6 +824,8 @@ story = [
         "(aus den Bestellungen) und Fremdleistungen (aus den Honoraren) werden vorbefüllt. Nur so "
         "verknüpft sich die Rechnung mit dem Event – Voraussetzung für die Aufschlüsselung unten. "
         "Events, die bereits eine Rechnung haben, stehen nicht zur Auswahl.",
+        "Die Event-Auswahl ist in Gruppen sortiert (offen, kommend, älter) und hat ein Suchfeld; "
+        "Abgesagte fehlen. Ein mehrtägiger Auftrag steht als eine Zeile da, die Rechnung gilt für alle Tage.",
         "<b>Nachträglich zuordnen:</b> Bei einer bestehenden Rechnung lässt sich das Event über "
         "&bdquo;Bearbeiten&ldquo; → &bdquo;Zugehöriges Event&ldquo; nachtragen; hängen dort "
         "Honorarzeilen, wird ihre Summe übernommen.",
@@ -835,7 +881,7 @@ story = [
         ["Frist abgelaufen", "Anfrage wird als „Abgelaufen“ markiert + Glocke mit Nachbesetzungs-Vorschlag; Wartende rücken automatisch nach"],
         ["3 Wochen vor Event", "Material-Bestell-Erinnerung (wenn Material nötig, noch nicht bestellt)"],
         ["14 Tage vor Event", "Vorkasse-Rechnung senden (nur Privatkunden)"],
-        ["1 Woche vor Event", "Info-Mail an den Kunden mit der Teamleitung als Ansprechpartner"],
+        ["14 Tage vor Event", "Info-Mail an den Kunden mit der Teamleitung als Ansprechpartner"],
         ["3 Tage vor Event", "Material-Abhol-Erinnerung an den Logistiker"],
         ["2 Tage vor Event", "Einsatz-Erinnerung an alle Zugesagten"],
         ["2 h nach Event-Ende", "Bericht-Erinnerung an den Teamleiter (danach alle 3 Tage)"],
@@ -879,6 +925,9 @@ story = [
     bullets([
         "<b>Wissensdatenbank:</b> interne Wissens-Seiten (hierarchisch, aus Confluence importiert) – "
         "Preise, Abläufe, B2B-Wissen. Auch fürs Portal freigebbare Seiten.",
+        "<b>Anleitung für gebuchte Aktion:</b> Im Seiten-Formular kannst du eine Aktion wählen "
+        "(z. B. Lebkuchenherzen). Ist die Seite für Dienstleister sichtbar und veröffentlicht, landet sie "
+        "automatisch im Briefing und im Portal aller Teamer, bei deren Event diese Aktion gebucht ist.",
         "<b>Tickets:</b> internes Aufgaben-Board (Zu erledigen / In Bearbeitung / Erledigt) mit "
         "Wichtigkeit – für alles, was kein Event ist.",
         "<b>Admin-Zugänge:</b> weitere Admins anlegen, <b>deaktivieren</b> (Name bleibt, Zugang ruht) "
