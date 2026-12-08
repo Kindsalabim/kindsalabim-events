@@ -1990,6 +1990,22 @@ def send_anfragen(
     else:
         ziel_events = [ev]
 
+    # Windhundprinzip (Aykut 08.12.2026): Sind mehr Teamer offen angefragt als Plätze
+    # frei, bekommt die Anfrage-Mail einen deutlichen Hinweis. Nur Teamer – bei Künstlern
+    # kennt die App die Plätze je Aktion nicht (zu viele Sonderfälle, Aykut).
+    from besetzung import plaetze_frei
+    frei = plaetze_frei(db, ev, rolle) if rolle == "Teamer" else None
+    windhund = False
+    if frei is not None and not direkt:
+        schon = {a.dienstleister_id for a in db.query(Verfuegbarkeitsanfrage).filter(
+            Verfuegbarkeitsanfrage.event_id == ev.id).all()}
+        offen = db.query(Verfuegbarkeitsanfrage).filter(
+            Verfuegbarkeitsanfrage.event_id == ev.id,
+            Verfuegbarkeitsanfrage.rolle_anfrage == rolle,
+            Verfuegbarkeitsanfrage.status == "Ausstehend").count()
+        neu_n = len({int(x) for x in dienstleister_ids} - schon)
+        windhund = (offen + neu_n) > frei
+
     base_url = str(request.base_url).rstrip("/")
     gesendet, fehler = 0, 0
     for did in dienstleister_ids:
@@ -2060,10 +2076,11 @@ def send_anfragen(
                 ze, a = neue[0]
                 send_verfuegbarkeitsanfrage(d, ze, a.id, base_url, magic_url=magic_url,
                                             als_logistiker=(did in logi_ids), budget=budget_val,
-                                            rolle=rolle, anfrage=a)
+                                            rolle=rolle, anfrage=a, windhund=windhund)
             else:
                 send_serie_anfrage(d, [ze for ze, a in neue], base_url, magic_url=magic_url,
-                                   budget=budget_val, rolle=rolle, anfragen=[a for ze, a in neue])
+                                   budget=budget_val, rolle=rolle, anfragen=[a for ze, a in neue],
+                                   windhund=windhund)
             db.commit()
             gesendet += 1
         except Exception as e:

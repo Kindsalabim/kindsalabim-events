@@ -1043,6 +1043,21 @@ def _eigene_zeit_hinweis(zeit) -> str:
             f'<span style="font-size:13px;color:#6b7280;">Die Zeiten unten gelten für das ganze Event.</span></p>')
 
 
+def _windhund_hinweis(aktiv: bool) -> str:
+    """Kasten in der Anfrage, wenn mehr Personen angefragt sind als Plätze frei
+    (Aykut 08.12.2026): Die Leute sollen wissen, dass das die Ausnahme ist."""
+    if not aktiv:
+        return ""
+    return ('<div style="background:#fffbeb;border:2px solid #f59e0b;border-radius:8px;'
+            'padding:14px 18px;margin:0 0 24px;">'
+            '<p style="margin:0 0 6px;font-size:15px;font-weight:700;color:#92400e;">'
+            '&#9889; Windhundprinzip: Wer zuerst zusagt, hat den Job.</p>'
+            '<p style="margin:0;font-size:14px;color:#78350f;line-height:1.6;">'
+            'Dieser Job ist dringend. Deshalb fragen wir ihn bei mehreren Leuten gleichzeitig an. '
+            'Das ist eine <strong>Ausnahme</strong> – normalerweise fragen wir nur so viele an, '
+            'wie wir brauchen. Ist der Platz schon vergeben, sagt dir das Portal Bescheid.</p></div>')
+
+
 def _ort_fallback(event) -> str:
     """PLZ+Ort des Veranstaltungsorts aus der Checkliste, als Fallback für die
     maskierte Künstler-Ansicht (choices.plz_ort) – NICHT der Kunden-Hauptsitz,
@@ -1070,7 +1085,8 @@ def _ankunft_row(event, anfrage) -> str:
 
 def send_verfuegbarkeitsanfrage(dienstleister, event, anfrage_id: int, base_url: str,
                                 magic_url: str = "", als_logistiker: bool = False,
-                                budget=None, rolle: str = "Künstler", anfrage=None):
+                                budget=None, rolle: str = "Künstler", anfrage=None,
+                                windhund: bool = False):
     cfg = get_config()
     color = _brand_color(event.marke)
     portal_url = magic_url or f"{base_url}/portal/login"
@@ -1096,6 +1112,7 @@ def send_verfuegbarkeitsanfrage(dienstleister, event, anfrage_id: int, base_url:
       direkt in deinem Portal und kannst uns sagen, ob es bei dir passt oder nicht.
       Bitte antworte auch, wenn du keine Zeit hast.
     </p>
+    {_windhund_hinweis(windhund)}
 
     <div style="background:#f9fafb;border-radius:8px;padding:20px 24px;margin-bottom:28px;">
       <table cellpadding="0" cellspacing="0" width="100%">
@@ -1131,7 +1148,8 @@ def send_verfuegbarkeitsanfrage(dienstleister, event, anfrage_id: int, base_url:
 
 
 def send_serie_anfrage(dienstleister, events, base_url: str, magic_url: str = "",
-                       budget=None, rolle: str = "Künstler", anfragen=None):
+                       budget=None, rolle: str = "Künstler", anfragen=None,
+                       windhund: bool = False):
     """Kombinierte Anfrage für ein mehrtägiges Event (mehrere Termintage).
     Eine Mail listet alle Tage; der Dienstleister kann im Portal jeden Tag einzeln zusagen –
     außer bei „nur komplett“ (anfragen mit komplett_gruppe): dann eine Antwort für alle Tage.
@@ -1174,6 +1192,7 @@ def send_serie_anfrage(dienstleister, events, base_url: str, magic_url: str = ""
       wir haben ein <strong>mehrtägiges Event</strong> und würden dich gerne anfragen.
       {wahl_text}
     </p>
+    {_windhund_hinweis(windhund)}
 
     <div style="background:#f9fafb;border-radius:8px;padding:20px 24px;margin-bottom:20px;">
       <table cellpadding="0" cellspacing="0" width="100%">
