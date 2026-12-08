@@ -272,6 +272,9 @@ def _neues_geschwister_event(base_ev, datum, startzeit, endzeit, serien_id, stat
         vor_ort_name=base_ev.vor_ort_name, vor_ort_telefon=base_ev.vor_ort_telefon,
         weitere_ansprechpartner=base_ev.weitere_ansprechpartner,
         privatkunde=base_ev.privatkunde,
+        # gilt für die ganze Buchung, sonst schließt „Rechnung gestellt“ nur den ersten
+        # Tag ab (Aykut 08.12.2026, mehrtägige reine Zaubershow)
+        zaubershow_event=base_ev.zaubershow_event,
         produkte=base_ev.produkte,
         anzahl_teamer=base_ev.anzahl_teamer, anzahl_kuenstler=base_ev.anzahl_kuenstler,
         hinweise=base_ev.hinweise, material_mitnahme=base_ev.material_mitnahme,

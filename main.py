@@ -568,6 +568,36 @@ def backfill_honorare():
         db.close()
 
 
+def zaubershow_serien_angleichen():
+    """Mehrtägige reine Zaubershow: Das Kennzeichen gilt für alle Tage der Serie.
+    Bis 08.12.2026 bekamen beim Anlegen nur der erste Tag das Häkchen; „Rechnung
+    gestellt“ (für alle Tage) schloss deshalb nur ihn ab, die übrigen blieben unter
+    „Vergangen, noch offen“. Gleicht bei jedem Start an und schließt Tage ab, deren
+    Rechnung schon gestellt ist (wie auto_status)."""
+    from models import Event
+    db = SessionLocal()
+    try:
+        serien = {sid for (sid,) in db.query(Event.serien_id).filter(
+            Event.serien_id != None, Event.zaubershow_event == True).distinct()}  # noqa: E711,E712
+        if not serien:
+            return
+        n = 0
+        for e in db.query(Event).filter(Event.serien_id.in_(serien)).all():
+            if not e.zaubershow_event:
+                e.zaubershow_event = True
+                n += 1
+            if e.rechnung_gestellt and e.status not in ("Abgeschlossen", "Abgesagt"):
+                e.status = "Abgeschlossen"
+        db.commit()
+        if n:
+            print(f"[MIGRATION] {n} Serientage als Zaubershow-Event angeglichen")
+    except Exception as e:
+        db.rollback()
+        print(f"[MIGRATION] Zaubershow-Serien angleichen übersprungen: {e}")
+    finally:
+        db.close()
+
+
 def link_rechnungen_events():
     """Einmalig: Bestandsrechnungen ihrem Event zuordnen (Kundenname + Datum).
 
@@ -630,6 +660,7 @@ async def lifespan(app: FastAPI):
     migrate_kunden()
     backfill_kunden()
     backfill_honorare()
+    zaubershow_serien_angleichen()
     link_rechnungen_events()
     seed_admin()
     if get_config().get("demo_mode") and engine.dialect.name != "postgresql":
