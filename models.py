@@ -400,6 +400,11 @@ class Verfuegbarkeitsanfrage(Base):
     # anderem läuft. Wird ein Platz frei (Absage/Fristablauf), rückt der Älteste
     # automatisch nach und bekommt die Anfrage erneut.
     warteliste_seit = Column(String)    # ISO-Datetime (None = nicht auf der Warteliste)
+    # Windhundprinzip von Hand (Aykut 09.12.2026): Eine Anfrage-Runde mit gemeinsamer Gruppe
+    # darf je Termin höchstens windhund_plaetze Zusagen bekommen (z. B. 3 Schminkerinnen
+    # angefragt, 2 gebraucht) – unabhängig von der Gesamtzahl Künstler am Event.
+    windhund_gruppe = Column(String, index=True)
+    windhund_plaetze = Column(Integer)
 
     event = relationship("Event", back_populates="anfragen")
     dienstleister = relationship("Dienstleister", back_populates="anfragen")

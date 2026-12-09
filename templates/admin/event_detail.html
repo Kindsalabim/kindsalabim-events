@@ -925,6 +925,16 @@
                      onchange="var d=this.checked; this.closest('form').querySelectorAll('button[type=submit]').forEach(function(b){ b.textContent = d ? b.dataset.direkt : b.dataset.normal; });">
               <span class="text-gray-700">Ohne Mail – als <strong>bereits zugesagt</strong> eintragen</span>
             </label>
+            <label class="flex items-center gap-2.5 cursor-pointer">
+              <input type="checkbox" name="windhund_an" value="1" class="rounded" style="accent-color: var(--brand-primary);"
+                     onchange="var z=this.closest('div.flex').parentElement.querySelector('[data-windhund]'); var f=z.querySelector('input'); z.style.display = this.checked ? '' : 'none'; f.required = this.checked; if (!this.checked) f.value='';">
+              <span class="text-gray-700">⚡ Windhundprinzip</span>
+            </label>
+          </div>
+          <div data-windhund class="flex items-center gap-2 mt-2.5 pt-2.5 flex-wrap" style="border-top:1px solid #f0f0f0;display:none;">
+            <input type="number" name="windhund_plaetze" min="1" step="1" placeholder="z. B. 2"
+                   class="w-20 border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white focus-ring">
+            <span class="text-xs text-gray-500">Plätze für diese Anfrage. Wer zuerst zusagt, bekommt den Job – danach nimmt das Portal keine Zusage mehr an. Die Mail bekommt den Windhund-Hinweis.</span>
           </div>
           {# display:none statt hidden-Attribut: die Klasse „flex“ hätte hidden überstimmt #}
           <div data-einsatzzeit class="flex items-center gap-2 mt-2.5 pt-2.5" style="border-top:1px solid #f0f0f0;display:none;">

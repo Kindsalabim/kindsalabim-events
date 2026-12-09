@@ -588,8 +588,11 @@ def send_erinnerungen(request: Request, secret: str = "", db: Session = Depends(
     ).all()
 
     from email_service import send_erinnerung
+    from besetzung import windhund_voll
     count = 0
     for a in offene:
+        if windhund_voll(db, a):
+            continue   # Windhund-Runde schon besetzt – keine Erinnerung an einen vergebenen Job
         try:
             send_erinnerung(a.dienstleister, a.event)
             a.erinnerung_gesendet = True

@@ -76,6 +76,18 @@ def offene_konkurrenz(db, ev, rolle: str, ausser_id: int, heute=None) -> int:
     return sum(1 for x in offene if not x.frist_datum or x.frist_datum >= heute)
 
 
+def windhund_voll(db, a) -> bool:
+    """Windhund-Runde von Hand: Sind an diesem Termin schon alle Plätze der Gruppe zugesagt?"""
+    if not a.windhund_gruppe or not a.windhund_plaetze:
+        return False
+    zusagen = db.query(Verfuegbarkeitsanfrage).filter(
+        Verfuegbarkeitsanfrage.windhund_gruppe == a.windhund_gruppe,
+        Verfuegbarkeitsanfrage.event_id == a.event_id,
+        Verfuegbarkeitsanfrage.status == "Ja",
+        Verfuegbarkeitsanfrage.id != a.id).count()
+    return zusagen >= a.windhund_plaetze
+
+
 def zusage_pruefen(db, a, heute=None):
     """Darf diese Zusage angenommen werden?
     Rückgabe: ("ok" | "glueck" | "voll" | "zu_spaet" | "warteliste")."""
@@ -85,7 +97,7 @@ def zusage_pruefen(db, a, heute=None):
     heute = heute or date.today()
     verspaetet = ist_verspaetet(a, heute)
     frei = plaetze_frei(db, ev, a.rolle_anfrage)
-    if frei is not None and frei <= 0:
+    if (frei is not None and frei <= 0) or windhund_voll(db, a):
         return "zu_spaet" if verspaetet else "voll"
     # Vorrang der Pünktlichen nur bei echter Konkurrenz: Warteliste erst, wenn die noch
     # laufenden fristgerechten Anfragen alle freien Plätze abdecken. Sind mehr Plätze

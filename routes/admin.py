@@ -1950,6 +1950,8 @@ def send_anfragen(
     einsatz_von: str = Form(""), einsatz_bis: str = Form(""),
     notiz: str = Form(""),
     aktion: str = Form(""),
+    windhund_an: bool = Form(False),
+    windhund_plaetze: str = Form(""),
 ):
     ev = db.query(Event).filter(Event.id == event_id).first()
     if not ev: raise HTTPException(404)
@@ -2005,6 +2007,21 @@ def send_anfragen(
             Verfuegbarkeitsanfrage.status == "Ausstehend").count()
         neu_n = len({int(x) for x in dienstleister_ids} - schon)
         windhund = (offen + neu_n) > frei
+    # Windhundprinzip von Hand (Aykut 09.12.2026, Teamer UND Künstler): Häkchen + Platzzahl.
+    # Die Runde bekommt eine gemeinsame Gruppe; je Termin nimmt das Portal nur so viele
+    # Zusagen an (besetzung.zusage_pruefen). Ohne gültige Platzzahl kein Windhund.
+    wh_gruppe, wh_plaetze = None, None
+    if windhund_an and not direkt:
+        try:
+            wh_plaetze = int(windhund_plaetze.strip())
+        except ValueError:
+            wh_plaetze = None
+        if wh_plaetze and wh_plaetze > 0:
+            import uuid as _uuid
+            wh_gruppe = _uuid.uuid4().hex
+            windhund = True
+        else:
+            wh_plaetze = None
 
     base_url = str(request.base_url).rstrip("/")
     gesendet, fehler = 0, 0
@@ -2068,6 +2085,8 @@ def send_anfragen(
                     einsatz_von=einsatz_von.strip() or None,
                     einsatz_bis=einsatz_bis.strip() or None,
                     notiz=notiz_val,
+                    windhund_gruppe=wh_gruppe,
+                    windhund_plaetze=wh_plaetze,
                 )
                 db.add(a); db.flush()  # a.id für die Antwort-Links verfügbar machen
                 neue.append((ze, a))
