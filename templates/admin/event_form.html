@@ -35,6 +35,7 @@
   <form method="post" action="{% if event and event.id %}/admin/events/{{ event.id }}/edit{% else %}/admin/events/new{% endif %}" class="space-y-4"
         onsubmit="return checkEventForm(this);">
     {% if entsperrt %}<input type="hidden" name="entsperrt" value="1">{% endif %}
+    {% if ab_vorlage %}<input type="hidden" name="ab_vorlage_key" value="{{ ab_vorlage.key }}"><input type="hidden" name="ab_vorlage_name" value="{{ ab_vorlage.name }}">{% endif %}
 
     <!-- Marke & Grunddaten -->
     <div class="card p-6 space-y-4">

@@ -162,3 +162,75 @@ def test_anlegen_uebernimmt_zahlen_je_tag(admin):
     evs = s.query(Event).filter(Event.kunde_firma == "Tag-Test GmbH").order_by(Event.datum).all()
     assert [(e.anzahl_teamer, e.anzahl_kuenstler) for e in evs] == [(2, 1), (3, 0), (2, 1)]
     s.close()
+
+
+def test_ab_wird_beim_speichern_angehaengt(admin):
+    # Aykut 09.12.2026: AB nur einmal hochladen – sie hängt danach an jedem Termintag
+    import re
+    from conftest import _R2_PUTS
+    from database import SessionLocal
+    from models import Event, EventDatei
+    h = admin.post("/admin/events/new/aus-ab",
+                   files={"ab": ("AB0700.pdf", AB_ZWEI_TAGE, "application/pdf")}).text
+    key = re.search(r'name="ab_vorlage_key" value="([^"]+)"', h).group(1)
+    assert key in _R2_PUTS
+    assert "wird beim Speichern automatisch angehängt" in h
+    r = admin.post("/admin/events/new", data={
+        "anlass": "Weihnachtsmarkt", "datum": "2026-12-12", "startzeit": "12:00", "endzeit": "17:00",
+        "kunde_firma": "AB-Anhang GmbH", "kunde_adresse": "Markt 1, 45127 Essen",
+        "produkte": ["Zaubershow"], "marke": "Kindsalabim", "status": "Gebucht",
+        "extra_datum": ["2026-12-13"], "extra_startzeit": [""], "extra_endzeit": [""],
+        "ab_vorlage_key": key, "ab_vorlage_name": "AB0700.pdf"}, follow_redirects=False)
+    assert r.status_code == 303
+    s = SessionLocal()
+    try:
+        evs = s.query(Event).filter(Event.kunde_firma == "AB-Anhang GmbH").all()
+        assert len(evs) == 2
+        for e in evs:
+            d = s.query(EventDatei).filter(EventDatei.event_id == e.id).all()
+            assert [(x.typ, x.r2_key, x.filename) for x in d] == [("auftragsbestaetigung", key, "AB0700.pdf")]
+    finally:
+        s.close()
+
+
+def test_fremder_key_wird_nicht_angehaengt(admin):
+    from database import SessionLocal
+    from models import Event, EventDatei
+    admin.post("/admin/events/new", data={
+        "anlass": "Fest", "datum": "2026-12-12", "startzeit": "12:00", "endzeit": "17:00",
+        "kunde_firma": "Key-Test GmbH", "kunde_adresse": "Markt 1, 45127 Essen",
+        "produkte": ["Zaubershow"], "marke": "Kindsalabim", "status": "Gebucht",
+        "ab_vorlage_key": "events/1/fotos/x.jpg"})
+    s = SessionLocal()
+    try:
+        e = s.query(Event).filter(Event.kunde_firma == "Key-Test GmbH").first()
+        assert s.query(EventDatei).filter(EventDatei.event_id == e.id).count() == 0
+    finally:
+        s.close()
+
+
+def test_geteilte_ab_bleibt_beim_loeschen_eines_tags(monkeypatch):
+    import routes.fotos as fotos
+    from database import SessionLocal
+    from factories import make_event
+    from models import EventDatei
+    geloescht = []
+
+    class _Client:
+        def delete_object(self, Bucket, Key):
+            geloescht.append(Key)
+    monkeypatch.setattr(fotos, "_r2_client", lambda: _Client())
+    monkeypatch.setattr(fotos, "get_config", lambda: {"r2_bucket": "b"})
+    key = "ab-vorlage/" + "a" * 32 + ".pdf"
+    s = SessionLocal()
+    try:
+        e1, e2 = make_event(), make_event()
+        d1 = EventDatei(event_id=e1, r2_key=key, filename="AB.pdf", typ="auftragsbestaetigung", uploaded_at="2026-12-09")
+        d2 = EventDatei(event_id=e2, r2_key=key, filename="AB.pdf", typ="auftragsbestaetigung", uploaded_at="2026-12-09")
+        s.add_all([d1, d2]); s.commit()
+        fotos._delete(e1, d1.id, s)
+        assert geloescht == []          # Tag 2 nutzt die Datei noch
+        fotos._delete(e2, d2.id, s)
+        assert geloescht == [key]       # letzter Nutzer → Datei im R2 weg
+    finally:
+        s.close()

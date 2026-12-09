@@ -322,7 +322,11 @@ def _delete(event_id: int, datei_id: int, db: Session, nur_typ: str | None = Non
     if nur_typ is not None and datei.typ != nur_typ:
         raise HTTPException(404)
     cfg = get_config()
-    client = _r2_client()
+    # Eine aus „Neues Event aus AB“ angehängte AB teilen sich alle Termintage (gleicher
+    # Key) – die Datei im R2 erst löschen, wenn kein anderer Tag sie mehr nutzt.
+    geteilt = db.query(EventDatei).filter(EventDatei.r2_key == datei.r2_key,
+                                          EventDatei.id != datei.id).first()
+    client = None if geteilt else _r2_client()
     if client:
         try:
             client.delete_object(Bucket=cfg["r2_bucket"], Key=datei.r2_key)

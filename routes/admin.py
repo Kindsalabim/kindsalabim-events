@@ -1065,8 +1065,9 @@ def event_new(request: Request, db: Session = Depends(get_db), _=Depends(get_adm
 @router.post("/events/new/aus-ab", response_class=HTMLResponse)
 async def event_new_aus_ab(request: Request, db: Session = Depends(get_db),
                            _=Depends(get_admin_user)):
-    """AB hochladen → „Neues Event“ vorausgefüllt (Aykut 26.11.2026). Gespeichert wird
-    nichts, auch die Datei nicht: Aykut prüft das Formular und speichert selbst."""
+    """AB hochladen → „Neues Event“ vorausgefüllt (Aykut 26.11.2026). Das Event legt erst
+    Aykut mit „Speichern“ an. Die PDF liegt ab hier schon im R2 (Aykut 09.12.2026) und
+    wird beim Speichern als Auftragsbestätigung angehängt – kein zweites Hochladen."""
     from ab_vorfuellen import auslesen
     from choices import PRODUKT_SPARTE
     form = await request.form()
@@ -1103,9 +1104,42 @@ async def event_new_aus_ab(request: Request, db: Session = Depends(get_db),
         hinweis += f" {len(tage)} Termintage erkannt, die weiteren stehen unter „Weitere Aktionstage“."
     for h in erg.get("hinweise", []):
         hinweis += f" {h}"
+    ab_vorlage = _ab_vorlage_ablegen(inhalt, getattr(datei, "filename", ""))
+    if ab_vorlage:
+        hinweis += " Die Auftragsbestätigung wird beim Speichern automatisch angehängt."
     return templates.TemplateResponse("admin/event_form.html",
         tpl_context(request, event=vorlage, produkte_list=PRODUKTE_LIST, anlass_list=ANLASS_LIST,
-                    kunden=kunden, error=None, vorlage_hinweis=hinweis, vorlage_tage=weitere))
+                    kunden=kunden, error=None, vorlage_hinweis=hinweis, vorlage_tage=weitere,
+                    ab_vorlage=ab_vorlage))
+
+
+_AB_VORLAGE_KEY = re.compile(r"^ab-vorlage/[0-9a-f]{32}\.pdf$")
+
+
+def _ab_vorlage_ablegen(inhalt: bytes, dateiname: str):
+    """Ausgelesene AB im R2 ablegen, damit sie beim Speichern am Event hängt.
+    None, wenn das Ablegen scheitert – dann bleibt es beim Hochladen von Hand."""
+    import uuid
+    from routes.fotos import _r2_put
+    key = f"ab-vorlage/{uuid.uuid4().hex}.pdf"
+    try:
+        if not _r2_put(key, inhalt, "application/pdf"):
+            return None
+    except Exception as e:
+        print(f"[AB-VORFUELLEN] Ablegen fehlgeschlagen: {type(e).__name__}: {e}")
+        return None
+    return {"key": key, "name": (dateiname or "Auftragsbestaetigung.pdf")[:200]}
+
+
+def _ab_vorlage_anhaengen(db, events, key: str, name: str):
+    """Die beim Ausfüllen abgelegte AB an alle neu angelegten Termintage hängen."""
+    if not _AB_VORLAGE_KEY.match(key or ""):
+        return
+    jetzt = datetime.now().isoformat(timespec="seconds")
+    for e in events:
+        db.add(EventDatei(event_id=e.id, r2_key=key, filename=name or "Auftragsbestaetigung.pdf",
+                          typ="auftragsbestaetigung", uploaded_at=jetzt))
+    db.commit()
 
 
 @router.get("/events/{event_id}/kopieren", response_class=HTMLResponse)
@@ -1201,6 +1235,7 @@ def event_create(
     extra_datum: list = Form([]), extra_startzeit: list = Form([]),
     extra_endzeit: list = Form([]),
     extra_teamer: list = Form([]), extra_kuenstler: list = Form([]),
+    ab_vorlage_key: str = Form(""), ab_vorlage_name: str = Form(""),
 ):
     produkte = _mit_freitext(produkte, produkte_freitext)
     material_info = material_info_text.strip() if material_info_choice == "Sonstige" else material_info_choice
@@ -1225,9 +1260,11 @@ def event_create(
                                 vor_ort_telefon=vor_ort_telefon,
                                 weitere_ansprechpartner=wap_json, privatkunde=privatkunde,
                                 show_startzeit=show_startzeit, show_endzeit=show_endzeit)
+        ab_vorlage = ({"key": ab_vorlage_key, "name": ab_vorlage_name}
+                      if _AB_VORLAGE_KEY.match(ab_vorlage_key or "") else None)
         return templates.TemplateResponse("admin/event_form.html",
             tpl_context(request, event=echo, produkte_list=PRODUKTE_LIST, kunden=kunden,
-                        anlass_list=ANLASS_LIST, error=fehler))
+                        anlass_list=ANLASS_LIST, error=fehler, ab_vorlage=ab_vorlage))
     ev = Event(
         anlass=anlass, datum=datum_d, startzeit=startzeit, endzeit=endzeit,
         veranstaltungsort=veranstaltungsort, kunde_firma=kunde_firma,
@@ -1271,6 +1308,7 @@ def event_create(
                 sib.anzahl_kuenstler = k_n
             db.add(sib); geschwister.append(sib)
         db.commit()
+    _ab_vorlage_anhaengen(db, [ev] + geschwister, ab_vorlage_key, ab_vorlage_name)
     import calendar_service
     background_tasks.add_task(calendar_service.sync_event_async, ev.id)
     for sib in geschwister:
