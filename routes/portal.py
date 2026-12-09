@@ -183,6 +183,37 @@ def portal_briefing_pdf(event_id: int, db: Session = Depends(get_db),
                              headers={"Content-Disposition": f'attachment; filename="{fname}"'})
 
 
+@router.get("/bestellung/{anfrage_id}.pdf")
+def portal_bestellung_pdf(anfrage_id: int, db: Session = Depends(get_db),
+                          user=Depends(get_portal_user)):
+    """Archivierte Bestellung (R2) – nur für den Dienstleister, dem sie gehört."""
+    a = db.query(Verfuegbarkeitsanfrage).filter(
+        Verfuegbarkeitsanfrage.id == anfrage_id,
+        Verfuegbarkeitsanfrage.dienstleister_id == int(user["sub"])).first()
+    url = generate_presigned_url(a.bestellung_r2_key) if a and a.bestellung_r2_key else None
+    if not url:
+        raise HTTPException(404)
+    return RedirectResponse(url, status_code=303)
+
+
+# Vergangene Einsätze so lange mit Kasten „Für deine Rechnung“ (danach nur noch blass gelistet)
+RECHNUNG_KASTEN_TAGE = 90
+
+
+def _rechnung_infos(past, today):
+    """{anfrage_id: {"betrag", "anschrift", "pdf"}} für Einsätze der letzten RECHNUNG_KASTEN_TAGE."""
+    from bestellung import rechnungsbetrag
+    from choices import rechnung_anschrift
+    infos = {}
+    for a in past:
+        if (today - a.event.datum).days > RECHNUNG_KASTEN_TAGE:
+            continue
+        infos[a.id] = {"betrag": rechnungsbetrag(a, a.event, a.dienstleister),
+                       "anschrift": rechnung_anschrift(a.event.marke)["zeilen"],
+                       "pdf": bool(a.bestellung_r2_key)}
+    return infos
+
+
 # ── Dashboard ──────────────────────────────────────────────────────────────────
 
 def _anleitungen_fuer(db, ev):
@@ -260,6 +291,7 @@ def portal_dashboard(request: Request, db: Session = Depends(get_db),
                     anfragen_data=anfragen_data,
                     upcoming=upcoming, past=past, abgesagt=abgesagt,
                     anleitungen={a.event.id: _anleitungen_fuer(db, a.event) for a in upcoming},
+                    rechnung_infos=_rechnung_infos(past, today),
                     absage_gesperrt=absage_gesperrt,
                     berichte_offen=berichte_offen))
 

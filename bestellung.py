@@ -121,6 +121,20 @@ def verguetungs_positionen(a, ev, d):
     return haupt, zusatz
 
 
+def rechnungsbetrag(a, ev, d):
+    """Kurze Betragszeile für den Portal-Kasten „Für deine Rechnung“ (vergangene Einsätze).
+    Gleiche Rechnung wie die Bestellung; None = kein Budget/Stundensatz hinterlegt."""
+    if a.rolle_anfrage == "Künstler" and a.budget:
+        return f"{_de(a.budget)} € netto pauschal, inkl. Fahrtkosten"
+    satz = d.stundensatz_kuenstler if a.rolle_anfrage == "Künstler" else d.stundensatz_teamer
+    teile = arbeitszeit(a, ev)
+    if not satz or not teile:
+        return None
+    h = sum(teile)
+    return (f"ca. {round(h * satz)} € (ca. {_std(h)} Std. à {_de(satz)} €/Std.) plus Fahrzeit "
+            f"– abgerechnet wird, was du tatsächlich gearbeitet hast")
+
+
 def build_bestellung_pdf(a, ev, d, verguetung: str, zusatz=None) -> bytes:
     """Bestellung nach Anwaltsvorlage als PDF (ein Auftrag = eine Bestellung)."""
     firma, farbe = _firma(ev)

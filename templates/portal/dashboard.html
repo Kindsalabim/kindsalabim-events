@@ -436,15 +436,31 @@
 
     <!-- ── Vergangene Einsätze ── -->
     {% if past %}
-    <details class="px-1">
+    <details class="px-1"{% if rechnung_infos %} open{% endif %}>
       <summary class="text-sm font-semibold cursor-pointer select-none transition-colors" style="color: var(--ink-4);">
         Vergangene Einsätze ({{ past|length }})
       </summary>
       <div class="space-y-2 mt-3">
         {% for a in past %}
-        <div class="card p-4 opacity-50">
+        {% set ri = rechnung_infos.get(a.id) %}
+        {% set is_kf = a.event.marke == 'Knallfrosch' %}
+        <div class="card p-4{% if not ri %} opacity-50{% endif %}">
           <p class="text-sm font-medium" style="color: var(--ink-2);">{{ a.event.kunde_firma }}</p>
           <p class="text-xs mt-0.5" style="color: var(--ink-4);">{{ a.event.datum | de_date }} · {{ a.event.anlass }}</p>
+          {% if ri %}
+          <div class="mt-3 px-3.5 py-3 rounded-xl text-xs space-y-1.5" style="background:#f3f4f6; color: var(--ink-2);">
+            <p class="font-semibold" style="color: var(--ink-1);">🧾 Für deine Rechnung</p>
+            {% if ri.betrag %}<p><strong>Betrag:</strong> {{ ri.betrag }}</p>{% endif %}
+            <p><strong>Rechnung bitte an:</strong> {{ ri.anschrift | join(', ') }}</p>
+          </div>
+          {% if ri.pdf %}
+          <a href="/portal/bestellung/{{ a.id }}.pdf"
+             class="mt-2 flex items-center justify-center gap-2 w-full text-xs font-semibold py-2.5 rounded-xl transition"
+             style="background: {% if is_kf %}var(--kf-bg){% else %}var(--brand-primary-light){% endif %}; color: {% if is_kf %}var(--kf){% else %}var(--brand-primary){% endif %};">
+            {{ ic('download', 14) }} Bestellung als PDF ansehen
+          </a>
+          {% endif %}
+          {% endif %}
         </div>
         {% endfor %}
       </div>
