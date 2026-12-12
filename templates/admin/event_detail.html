@@ -220,6 +220,11 @@
 </div>
 {% endif %}
 
+{% if ev.interne_notiz %}
+<div class="mb-5 px-4 py-3 rounded-xl text-sm leading-relaxed" style="background:#f3f4f6;color:var(--ink-2);white-space:pre-line;"><strong>Interne Notiz</strong> <span class="text-xs" style="color:var(--ink-4);">(nicht im Briefing)</span>
+{{ ev.interne_notiz }}</div>
+{% endif %}
+
 <!-- Info Grid -->
 {# Beide Karten aufklappbar (Aykut 21.11.2026): zu zeigen sie nur Überschrift + eine
    Zusammenfassungszeile; offen/zu merkt sich der Browser (localStorage, siehe Skript unten). #}

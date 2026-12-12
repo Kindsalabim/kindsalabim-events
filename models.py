@@ -35,6 +35,7 @@ class Event(Base):
     anzahl_teamer = Column(Integer, default=0)
     anzahl_kuenstler = Column(Integer, default=0)
     hinweise = Column(Text)
+    interne_notiz = Column(Text)   # nur fürs Büro – nie in Briefing/Portal/Mails (Aykut 11.12.2026)
     aufbau_ab = Column(String)
     parkplatz = Column(String)
     outdoor_indoor = Column(String)

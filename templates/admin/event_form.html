@@ -541,9 +541,14 @@
         </span>
       </label>
       <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1.5">Besondere Hinweise</label>
+        <label class="block text-sm font-medium text-gray-700 mb-1.5">Besondere Hinweise <span class="text-gray-400 font-normal">(fürs Team – steht im Briefing)</span></label>
         <textarea name="hinweise" rows="3"
           class="w-full border border-gray-200 rounded-lg px-3.5 py-2.5 text-sm focus-ring resize-none">{{ event.hinweise or '' if event else '' }}</textarea>
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1.5">Interne Notiz <span class="text-gray-400 font-normal">(nur für dich – nicht im Briefing)</span></label>
+        <textarea name="interne_notiz" rows="2" placeholder="z. B. Bestellnummer für die Rechnung"
+          class="w-full border border-gray-200 rounded-lg px-3.5 py-2.5 text-sm focus-ring resize-none">{{ event.interne_notiz or '' if event else '' }}</textarea>
       </div>
     </div>
 

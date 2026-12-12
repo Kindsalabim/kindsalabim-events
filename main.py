@@ -182,6 +182,7 @@ def run_migrations():
     add_column("events", "checkliste_uebersprungen", "BOOLEAN DEFAULT 0")
     add_column("events", "zaubershow_event", "BOOLEAN DEFAULT 0")
     add_column("events", "material_info", "TEXT")
+    add_column("events", "interne_notiz", "TEXT")
     add_column("events", "transporter_angeboten", "BOOLEAN DEFAULT 0")
     add_column("events", "logistiker_id", "INTEGER")
     add_column("events", "material_bereit", "BOOLEAN DEFAULT 0")

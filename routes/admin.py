@@ -277,7 +277,8 @@ def _neues_geschwister_event(base_ev, datum, startzeit, endzeit, serien_id, stat
         zaubershow_event=base_ev.zaubershow_event,
         produkte=base_ev.produkte,
         anzahl_teamer=base_ev.anzahl_teamer, anzahl_kuenstler=base_ev.anzahl_kuenstler,
-        hinweise=base_ev.hinweise, material_mitnahme=base_ev.material_mitnahme,
+        hinweise=base_ev.hinweise, interne_notiz=base_ev.interne_notiz,
+        material_mitnahme=base_ev.material_mitnahme,
         marke=base_ev.marke, status=status or base_ev.status, kunde_id=base_ev.kunde_id,
         serien_id=serien_id,
     )
@@ -1181,7 +1182,7 @@ def _event_form_echo(datum_d, datum, anlass, startzeit, endzeit, veranstaltungso
                      ankunft_modus="auto", ankunft_text="", treffpunkt="",
                      kunde_adresse="", vor_ort_name="", vor_ort_telefon="",
                      weitere_ansprechpartner=None, privatkunde=False,
-                     show_startzeit="", show_endzeit=""):
+                     show_startzeit="", show_endzeit="", interne_notiz=""):
     """Baut ein leichtes Objekt mit den eingegebenen Werten, damit das Formular bei
     einem Validierungsfehler die Eingaben behält (statt sie zu verlieren)."""
     from types import SimpleNamespace
@@ -1199,7 +1200,7 @@ def _event_form_echo(datum_d, datum, anlass, startzeit, endzeit, veranstaltungso
         vor_ort_name=vor_ort_name, vor_ort_telefon=vor_ort_telefon,
         weitere_ansprechpartner=weitere_ansprechpartner, privatkunde=privatkunde,
         produkte=", ".join(produkte), anzahl_teamer=anzahl_teamer,
-        anzahl_kuenstler=anzahl_kuenstler, hinweise=hinweise,
+        anzahl_kuenstler=anzahl_kuenstler, hinweise=hinweise, interne_notiz=interne_notiz,
         material_mitnahme=material_mitnahme, marke=marke, status=status,
         checkliste_uebersprungen=checkliste_uebersprungen,
         zaubershow_event=zaubershow_event,
@@ -1223,7 +1224,7 @@ def event_create(
     wap_name: list = Form([]), wap_telefon: list = Form([]),
     produkte: list = Form([]), produkte_freitext: str = Form(""),
     anzahl_teamer: int = Form(0), anzahl_kuenstler: int = Form(0),
-    hinweise: str = Form(""), material_mitnahme: bool = Form(False),
+    hinweise: str = Form(""), interne_notiz: str = Form(""), material_mitnahme: bool = Form(False),
     material_info_choice: str = Form(""), material_info_text: str = Form(""),
     transporter_angeboten: bool = Form(False),
     ankunft_modus: str = Form("auto"), ankunft_text: str = Form(""), treffpunkt: str = Form(""),
@@ -1259,7 +1260,8 @@ def event_create(
                                 kunde_adresse=kunde_adresse, vor_ort_name=vor_ort_name,
                                 vor_ort_telefon=vor_ort_telefon,
                                 weitere_ansprechpartner=wap_json, privatkunde=privatkunde,
-                                show_startzeit=show_startzeit, show_endzeit=show_endzeit)
+                                show_startzeit=show_startzeit, show_endzeit=show_endzeit,
+                                interne_notiz=interne_notiz)
         ab_vorlage = ({"key": ab_vorlage_key, "name": ab_vorlage_name}
                       if _AB_VORLAGE_KEY.match(ab_vorlage_key or "") else None)
         return templates.TemplateResponse("admin/event_form.html",
@@ -1275,7 +1277,8 @@ def event_create(
         weitere_ansprechpartner=wap_json, privatkunde=privatkunde,
         produkte=", ".join(produkte),
         anzahl_teamer=anzahl_teamer, anzahl_kuenstler=anzahl_kuenstler,
-        hinweise=hinweise, material_mitnahme=material_mitnahme,
+        hinweise=hinweise, interne_notiz=interne_notiz.strip() or None,
+        material_mitnahme=material_mitnahme,
         material_info=material_info, transporter_angeboten=transporter_angeboten,
         ankunft_modus=ankunft_modus, ankunft_text=ankunft_text.strip() or None,
         treffpunkt=treffpunkt.strip() or None,
@@ -1649,7 +1652,7 @@ def event_update(
     wap_name: list = Form([]), wap_telefon: list = Form([]),
     produkte: list = Form([]), produkte_freitext: str = Form(""),
     anzahl_teamer: int = Form(0), anzahl_kuenstler: int = Form(0),
-    hinweise: str = Form(""), material_mitnahme: bool = Form(False),
+    hinweise: str = Form(""), interne_notiz: str = Form(""), material_mitnahme: bool = Form(False),
     material_info_choice: str = Form(""), material_info_text: str = Form(""),
     transporter_angeboten: bool = Form(False),
     ankunft_modus: str = Form("auto"), ankunft_text: str = Form(""), treffpunkt: str = Form(""),
@@ -1686,7 +1689,8 @@ def event_update(
                                 kunde_adresse=kunde_adresse, vor_ort_name=vor_ort_name,
                                 vor_ort_telefon=vor_ort_telefon,
                                 weitere_ansprechpartner=wap_json, privatkunde=privatkunde,
-                                show_startzeit=show_startzeit, show_endzeit=show_endzeit)
+                                show_startzeit=show_startzeit, show_endzeit=show_endzeit,
+                                interne_notiz=interne_notiz)
         return templates.TemplateResponse("admin/event_form.html",
             tpl_context(request, event=echo, produkte_list=PRODUKTE_LIST, kunden=kunden,
                         anlass_list=ANLASS_LIST, error=fehler, serie_count=serie_count))
@@ -1702,6 +1706,7 @@ def event_update(
     ev.weitere_ansprechpartner = wap_json
     ev.produkte = ", ".join(produkte); ev.anzahl_teamer = anzahl_teamer
     ev.anzahl_kuenstler = anzahl_kuenstler; ev.hinweise = hinweise
+    ev.interne_notiz = interne_notiz.strip() or None
     ev.material_mitnahme = material_mitnahme; ev.marke = marke; ev.status = status
     ev.material_info = material_info; ev.transporter_angeboten = transporter_angeboten
     ev.ankunft_modus = ankunft_modus; ev.ankunft_text = ankunft_text.strip() or None

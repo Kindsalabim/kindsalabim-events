@@ -189,7 +189,15 @@
     <!-- Weitere Details -->
     <div class="card p-6">
       <label class="block text-sm font-semibold text-gray-700 mb-1.5">Weitere Details</label>
-      <p class="text-xs text-gray-500 mb-2">Zusätzliche Infos fürs Team – erscheinen im Briefing (Mail &amp; PDF).</p>
+      {# Besondere Hinweise vom Event stehen im Briefing in derselben Karte „Besonderes“
+         direkt davor – hier zum Lesen, damit nichts überrascht (Aykut 11.12.2026). #}
+      {% if ev.hinweise %}
+      <div class="mb-3 px-3.5 py-2.5 rounded-lg text-sm" style="background:#f3f4f6;color:var(--ink-2);">
+        <p class="text-xs mb-1" style="color:var(--ink-4);">Steht schon im Briefing – aus dem Event (Besondere Hinweise) · <a href="/admin/events/{{ ev.id }}/edit" class="underline">ändern</a></p>
+        <p style="white-space:pre-line;">{{ ev.hinweise }}</p>
+      </div>
+      {% endif %}
+      <p class="text-xs text-gray-500 mb-2">Zusätzliche Infos fürs Team – erscheinen im Briefing (Mail &amp; PDF){% if ev.hinweise %} unter dem Text oben, in derselben Karte „Besonderes“{% endif %}.</p>
       <textarea name="weitere_details" rows="4" placeholder="z. B. Treffpunkt, Ablauf, besondere Wünsche des Kunden …"
         class="{{ tw }} resize-none">{{ vor.weitere_details }}</textarea>
     </div>
