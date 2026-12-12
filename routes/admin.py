@@ -1946,10 +1946,12 @@ def auto_status(ev, db) -> str:
     # Reines Zaubershow-Event: kein Team/Briefing/Eventbericht – Abschluss allein über die Rechnung
     if ev.zaubershow_event and ev.rechnung_gestellt:
         return "Abgeschlossen"
-    # Nach dem Briefing: automatischer Abschluss, sobald Bericht da UND Rechnung gestellt
+    # Bericht da UND Rechnung gestellt = das Event hat stattgefunden und ist abgerechnet →
+    # abschließen, egal ob das Briefing über die App ging (Aykut 12.12.2026, City Initiative:
+    # Briefing nicht per App, Status blieb „Dienstleister angefragt“).
+    if ev.bericht_eingereicht_am and ev.rechnung_gestellt:
+        return "Abgeschlossen"
     if ev.status == "Briefing gesendet":
-        if ev.bericht_eingereicht_am and ev.rechnung_gestellt:
-            return "Abgeschlossen"
         return ev.status
 
     anfragen = db.query(Verfuegbarkeitsanfrage).filter(

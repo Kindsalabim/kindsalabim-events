@@ -601,6 +601,30 @@ def zaubershow_serien_angleichen():
         db.close()
 
 
+def bericht_und_rechnung_abschliessen():
+    """Events mit eingegangenem Bericht UND gestellter Rechnung abschließen – wie
+    auto_status seit 12.12.2026, auch ohne App-Briefing. Vorher blieben solche Events
+    (Briefing nicht über die App) unter „Vergangen, noch offen“ hängen. Läuft bei jedem
+    Start, trifft danach nur noch Neues, das ohne auto_status-Aufruf entstanden ist."""
+    from models import Event
+    db = SessionLocal()
+    try:
+        offen = db.query(Event).filter(
+            Event.bericht_eingereicht_am != None, Event.rechnung_gestellt == True,  # noqa: E711,E712
+            Event.status.notin_(["Abgeschlossen", "Abgesagt"])).all()
+        for e in offen:
+            e.status = "Abgeschlossen"
+        db.commit()
+        if offen:
+            print(f"[MIGRATION] {len(offen)} Events mit Bericht + Rechnung abgeschlossen: "
+                  + ", ".join(str(e.id) for e in offen))
+    except Exception as e:
+        db.rollback()
+        print(f"[MIGRATION] Bericht+Rechnung-Abschluss übersprungen: {e}")
+    finally:
+        db.close()
+
+
 def link_rechnungen_events():
     """Einmalig: Bestandsrechnungen ihrem Event zuordnen (Kundenname + Datum).
 
@@ -664,6 +688,7 @@ async def lifespan(app: FastAPI):
     backfill_kunden()
     backfill_honorare()
     zaubershow_serien_angleichen()
+    bericht_und_rechnung_abschliessen()
     link_rechnungen_events()
     seed_admin()
     if get_config().get("demo_mode") and engine.dialect.name != "postgresql":
