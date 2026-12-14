@@ -14,7 +14,9 @@ Format (mit Aykut abgestimmt):
 Kürzel aus den gebuchten Aktionen (siehe _event_art):
   (Z)        nur Zaubershow
   (ZB)       Zaubershow + Ballonmodellage
-  (B)        nur Ballonmodellage
+  (B)        nur Ballonmodellage, Aykut macht sie selbst
+  (Ballonkünstler) nur Ballonmodellage, „Benötigte Künstler“ > 0 → Personal macht sie,
+             Aykut tritt nicht auf (Aykut 14.12.2026, Fall Herten)
   (Kischmi.) nur Kinderschminken
   (div.)     alles andere (mehrere/verschiedene Dienstleistungen ohne klares Einzel-Kürzel)
 """
@@ -289,7 +291,12 @@ def _event_art(ev) -> str:
             return "WORKSHOP"
         rk = _kurz_von(rest)
         return "WORKSHOP" if rk == "div." else f"WORKSHOP+{rk}"
-    return _kurz_von(aktiv)
+    kurz = _kurz_von(aktiv)
+    # Nur Ballon: Ist ein Künstler angefragt, macht Personal die Ballons und Aykut tritt
+    # nicht auf (an sich selbst schickt er keine Anfrage). Der Assistent liest das am Titel.
+    if kurz == "B" and (getattr(ev, "anzahl_kuenstler", 0) or 0) > 0:
+        return "Ballonkünstler"
+    return kurz
 
 
 def zaubershow_eigener_eintrag(ev) -> bool:

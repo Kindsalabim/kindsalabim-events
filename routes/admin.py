@@ -709,6 +709,7 @@ def reservierungen_list(request: Request, kopie: int = None, datum: str = None,
 # Kombi-Arten fuer Events, bei denen Aykut selbst auftritt UND Stationen laufen
 # (Aykut 02.10.2026). Der Anfrage-Assistent schlaegt sie automatisch vor.
 _RES_ARTEN = {"Z": "Z", "B": "B", "ZB": "ZB", "WORKSHOP": "WORKSHOP",
+              "BALLONKÜNSTLER": "Ballonkünstler",   # Ballons durch Personal (14.12.2026)
               "DIV.": "Div.", "DIV": "Div.",
               "Z+DIV.": "Z+Div.", "Z+DIV": "Z+Div.",
               "ZB+DIV.": "ZB+Div.", "ZB+DIV": "ZB+Div.",
@@ -965,6 +966,9 @@ def reservierung_buchen(db, r, background_tasks):
             veranstaltungsort=res.veranstaltungsort or "—", kunde_firma=res.kunde_firma,
             kunde_kontakt=res.kunde_kontakt, kunde_telefon=res.kunde_telefon, kunde_email=res.kunde_email,
             marke=res.marke, status="Gebucht", serien_id=ev_serien_id,
+            # „Ballonkünstler“: Personal macht die Ballons → ein Künstler wird gebraucht,
+            # sonst stünde das Event im Kalender wieder als (B) (Aykut 14.12.2026)
+            anzahl_kuenstler=1 if (res.art or "") == "Ballonkünstler" else 0,
         )
         db.add(ev); events.append(ev)
         if res.id == r.id:
