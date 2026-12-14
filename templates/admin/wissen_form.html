@@ -91,7 +91,8 @@
     <label class="block text-sm font-medium text-gray-700 mb-2">Inhalt</label>
     <div id="editor" style="min-height:280px;"></div>
     <textarea name="inhalt" id="inhalt" class="hidden">{{ (a.inhalt if a else '') }}</textarea>
-    <p class="text-xs text-gray-500 mt-2">Formatieren wie in Word: Überschriften, Fett/Kursiv/Unterstrichen, Farbe, Listen, Bilder.</p>
+    <p class="text-xs text-gray-500 mt-2">Formatieren wie in Word: Überschriften, Fett/Kursiv/Unterstrichen, Farbe, Listen, Checklisten, Bilder.</p>
+    <p class="text-xs text-gray-500 mt-1"><strong>Aufklappen:</strong> Beginnt eine Zeile mit „&gt;“ (Knopf ▸), wird sie in der Ansicht zur Überschrift zum Aufklappen. Alles darunter ist eingeklappt – bis zur nächsten „&gt;“-Zeile, zur nächsten gleich großen Überschrift oder bis zu einer Zeile, in der nur „&lt;“ steht.</p>
     {% if a and a.inhalt and '<table' in a.inhalt %}
     <p class="text-xs mt-2" style="color:var(--c-warning, #b45309);">Diese Seite enthält eine Tabelle. Der Editor kann Tabellen nur vereinfacht darstellen (z.&nbsp;B. ohne Kopfzeile). Wenn du den Text nicht änderst, bleibt die Seite beim Speichern unverändert.</p>
     {% endif %}
@@ -132,11 +133,20 @@ const quill = new Quill('#editor', {
         [{ header: [1, 2, 3, false] }],
         ['bold', 'italic', 'underline'],
         [{ color: [] }, { background: [] }],
-        [{ list: 'ordered' }, { list: 'bullet' }],
+        [{ list: 'ordered' }, { list: 'bullet' }, { list: 'check' }],
+        ['aufklapp'],
         ['link', 'image'],
         ['clean'],
       ],
       handlers: {
+        // Aufklappbarer Abschnitt: setzt „>" vor die aktuelle Zeile (oder nimmt es wieder weg)
+        aufklapp: function () {
+          const r = quill.getSelection(true);
+          const [zeile, off] = quill.getLine(r.index);
+          const start = r.index - off;
+          if (quill.getText(start, 1) === '>') quill.deleteText(start, 1, 'user');
+          else quill.insertText(start, '>', 'user');
+        },
         image: function () {
           const input = document.createElement('input');
           input.type = 'file'; input.accept = 'image/*';
@@ -152,6 +162,8 @@ const quill = new Quill('#editor', {
     }
   }
 });
+document.querySelector('.ql-toolbar .ql-aufklapp').title = 'Aufklappbarer Abschnitt („>“ an den Zeilenanfang)';
+document.querySelector('.ql-toolbar .ql-list[value="check"]').title = 'Checkliste';
 // Bestehenden Inhalt laden. NICHT per root.innerHTML: Quill 2 löscht dabei
 // <ul>-Aufzählungen komplett (Confluence-Import). convert() übersetzt sauber.
 const inhaltOriginal = document.getElementById('inhalt').value;
@@ -183,6 +195,7 @@ function clearCover() {
 }
 </script>
 <style>
+.ql-toolbar button.ql-aufklapp::after{content:"▸";font-size:22px;line-height:18px;color:#444}
 #editor .ql-editor { min-height: 280px; font-size: 15px; }
 #editor img { max-width: 100%; }
 </style>

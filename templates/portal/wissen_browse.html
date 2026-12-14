@@ -26,6 +26,8 @@
     <div class="card p-6">
       <div class="prose-wissen">{{ inhalt_html | safe }}</div>
     </div>
+    {% set check_url = None %}
+    {% include "admin/_wissen_inhalt.html" %}
     {% endif %}
 
     {% if kinder %}

@@ -4,6 +4,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 from datetime import datetime
 import json
+import re
 from pathlib import Path
 import bleach
 from bleach.css_sanitizer import CSSSanitizer
@@ -26,7 +27,8 @@ ALLOWED_ATTRS = {
     "img": ["src", "alt", "title", "width", "style"],
     "p": ["class", "style"], "span": ["class", "style"], "div": ["class", "style"],
     "h1": ["class", "style"], "h2": ["class", "style"], "h3": ["class", "style"],
-    "li": ["class"], "ol": ["class"], "ul": ["class"],
+    # data-list: Quill-Listen (bullet/ordered) und Checklisten (checked/unchecked)
+    "li": ["class", "data-list"], "ol": ["class"], "ul": ["class"],
 }
 _CSS = CSSSanitizer(allowed_css_properties=["color", "background-color", "text-align", "font-weight", "text-decoration"])
 
@@ -147,6 +149,35 @@ def wissen_update(
     db.commit()
     ziel = f"/admin/wissen/b/{a.parent_id}" if a.parent_id else "/admin/wissen"
     return RedirectResponse(ziel, status_code=303)
+
+
+_CHECK_RE = re.compile(r'data-list="(checked|unchecked)"')
+
+
+def checkliste_umschalten(inhalt: str, nr: int, wert: str) -> str | None:
+    """Setzt den nr-ten Checklisten-Punkt (Zählung wie in der Ansicht) auf wert.
+    None, wenn es den Punkt nicht gibt."""
+    if wert not in ("checked", "unchecked"):
+        return None
+    treffer = list(_CHECK_RE.finditer(inhalt or ""))
+    if not 0 <= nr < len(treffer):
+        return None
+    m = treffer[nr]
+    return inhalt[:m.start()] + f'data-list="{wert}"' + inhalt[m.end():]
+
+
+@admin_router.post("/{aid}/check")
+def wissen_check(aid: int, nr: int = Form(...), wert: str = Form(...),
+                 db: Session = Depends(get_db), _=Depends(get_admin_user)):
+    """Häkchen in der Ansicht setzen/entfernen, ohne den Editor zu öffnen."""
+    a = db.query(Wissensartikel).filter(Wissensartikel.id == aid).first()
+    if not a: raise HTTPException(404)
+    neu = checkliste_umschalten(a.inhalt, nr, wert)
+    if neu is None: raise HTTPException(400)
+    a.inhalt = neu
+    a.aktualisiert_am = datetime.now().isoformat(timespec="seconds")
+    db.commit()
+    return {"ok": True}
 
 
 @admin_router.post("/{aid}/delete")
