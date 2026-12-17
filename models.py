@@ -613,6 +613,23 @@ class Wissensartikel(Base):
     kinder = relationship("Wissensartikel",
                           backref=backref("parent", remote_side=[id]),
                           cascade="all, delete-orphan")
+    dateien = relationship("WissenDatei", back_populates="artikel",
+                           cascade="all, delete-orphan", order_by="WissenDatei.id")
+
+
+class WissenDatei(Base):
+    """PDF an einem Wissensartikel (Aykut 17.12.2026). Liegt im R2 wie die Event-Dateien,
+    nicht im Artikeltext; sichtbar wie der Artikel selbst."""
+    __tablename__ = "wissen_dateien"
+
+    id          = Column(Integer, primary_key=True, index=True)
+    artikel_id  = Column(Integer, ForeignKey("wissensartikel.id"), nullable=False, index=True)
+    r2_key      = Column(String, nullable=False)
+    filename    = Column(String, nullable=False)
+    groesse     = Column(Integer)                  # Bytes
+    uploaded_at = Column(String, nullable=False)
+
+    artikel = relationship("Wissensartikel", back_populates="dateien")
 
 
 class Rechnung(Base):

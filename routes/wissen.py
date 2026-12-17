@@ -1,16 +1,17 @@
-from fastapi import APIRouter, Request, Depends, Form, HTTPException
+from fastapi import APIRouter, Request, Depends, Form, HTTPException, File, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 from datetime import datetime
 import json
 import re
+import uuid
 from pathlib import Path
 import bleach
 from bleach.css_sanitizer import CSSSanitizer
 
 from database import get_db
-from models import Wissensartikel, Dienstleister
+from models import Wissensartikel, Dienstleister, WissenDatei
 from auth import get_admin_user, get_portal_user
 from config import get_config
 
@@ -78,7 +79,8 @@ def wissen_browse(request: Request, aid: int, db: Session = Depends(get_db), _=D
         Wissensartikel.sortierung, Wissensartikel.titel).all()
     return templates.TemplateResponse("admin/wissen_browse.html",
         tpl_context(request, aktuell=a, kinder=kinder, pfad=breadcrumb(db, a),
-                    inhalt_html=render_markdown(a.inhalt) if a.inhalt else None, gesamt=None))
+                    inhalt_html=render_markdown(a.inhalt) if a.inhalt else None, gesamt=None,
+                    datei_fehler=_PDF_FEHLER.get(request.query_params.get("datei_fehler", ""))))
 
 
 def _aktionen():
@@ -180,11 +182,116 @@ def wissen_check(aid: int, nr: int = Form(...), wert: str = Form(...),
     return {"ok": True}
 
 
+# ── PDFs am Artikel (R2, wie die Event-Dateien) ──────────────────────────────
+
+PDF_MAX_MB = 20
+_PDF_FEHLER = {
+    "kein_pdf": "Nur PDF-Dateien sind möglich.",
+    "zu_gross": f"Die Datei ist zu groß (höchstens {PDF_MAX_MB} MB).",
+    "leer": "Bitte zuerst eine PDF-Datei auswählen.",
+    "speicher": "Hochladen hat nicht geklappt (Speicher nicht erreichbar). Bitte später noch einmal.",
+}
+
+
+def _r2_loeschen(keys):
+    """R2-Objekte entfernen; Fehler nur schlucken, die Datenbank ist maßgeblich."""
+    from routes.fotos import _r2_client
+    client = _r2_client()
+    if not client or not keys:
+        return
+    bucket = get_config()["r2_bucket"]
+    for k in keys:
+        try:
+            client.delete_object(Bucket=bucket, Key=k)
+        except Exception:
+            pass
+
+
+def _keys_mit_unterseiten(db, a) -> list:
+    """R2-Keys aller PDFs dieses Artikels und seiner Unterseiten (die mitgelöscht werden)."""
+    keys, stapel, gesehen = [], [a], set()
+    while stapel:
+        cur = stapel.pop()
+        if cur.id in gesehen:
+            continue
+        gesehen.add(cur.id)
+        keys += [d.r2_key for d in cur.dateien]
+        stapel.extend(db.query(Wissensartikel).filter(Wissensartikel.parent_id == cur.id).all())
+    return keys
+
+
+@admin_router.post("/{aid}/dateien")
+async def wissen_pdf_hochladen(aid: int, dateien: list[UploadFile] = File(default=[]),
+                               db: Session = Depends(get_db), _=Depends(get_admin_user)):
+    a = db.query(Wissensartikel).filter(Wissensartikel.id == aid).first()
+    if not a: raise HTTPException(404)
+    zurueck = f"/admin/wissen/b/{aid}"
+    gelesen = []
+    for f in dateien:
+        if not f.filename:
+            continue
+        data = await f.read()
+        if not data:
+            continue
+        if not data.startswith(b"%PDF"):
+            return RedirectResponse(f"{zurueck}?datei_fehler=kein_pdf#dateien", status_code=303)
+        if len(data) > PDF_MAX_MB * 1024 * 1024:
+            return RedirectResponse(f"{zurueck}?datei_fehler=zu_gross#dateien", status_code=303)
+        gelesen.append((f.filename, data))
+    if not gelesen:
+        return RedirectResponse(f"{zurueck}?datei_fehler=leer#dateien", status_code=303)
+    from routes.fotos import _r2_client
+    client = _r2_client()
+    if not client:
+        return RedirectResponse(f"{zurueck}?datei_fehler=speicher#dateien", status_code=303)
+    bucket = get_config()["r2_bucket"]
+    jetzt = datetime.now().isoformat(timespec="seconds")
+    for name, data in gelesen:
+        key = f"wissen/{aid}/{uuid.uuid4().hex}.pdf"
+        try:
+            client.put_object(Bucket=bucket, Key=key, Body=data, ContentType="application/pdf")
+        except Exception:
+            db.commit()   # schon hochgeladene PDFs dieser Auswahl behalten
+            return RedirectResponse(f"{zurueck}?datei_fehler=speicher#dateien", status_code=303)
+        db.add(WissenDatei(artikel_id=aid, r2_key=key, filename=name[:200],
+                           groesse=len(data), uploaded_at=jetzt))
+    db.commit()
+    return RedirectResponse(f"{zurueck}#dateien", status_code=303)
+
+
+def _pdf_link(d):
+    from routes.fotos import generate_presigned_url
+    url = generate_presigned_url(d.r2_key)
+    if not url:
+        raise HTTPException(503, "Die Datei ist gerade nicht erreichbar.")
+    return RedirectResponse(url, status_code=303)
+
+
+@admin_router.get("/datei/{did}")
+def wissen_pdf_oeffnen(did: int, db: Session = Depends(get_db), _=Depends(get_admin_user)):
+    d = db.get(WissenDatei, did)
+    if not d: raise HTTPException(404)
+    return _pdf_link(d)
+
+
+@admin_router.post("/datei/{did}/delete")
+def wissen_pdf_loeschen(did: int, db: Session = Depends(get_db), _=Depends(get_admin_user)):
+    d = db.get(WissenDatei, did)
+    if not d: raise HTTPException(404)
+    aid, key = d.artikel_id, d.r2_key
+    db.delete(d); db.commit()
+    _r2_loeschen([key])
+    return RedirectResponse(f"/admin/wissen/b/{aid}#dateien", status_code=303)
+
+
 @admin_router.post("/{aid}/delete")
 def wissen_delete(aid: int, db: Session = Depends(get_db), _=Depends(get_admin_user)):
     a = db.query(Wissensartikel).filter(Wissensartikel.id == aid).first()
     parent = a.parent_id if a else None
-    if a: db.delete(a); db.commit()
+    if a:
+        keys = _keys_mit_unterseiten(db, a)
+        db.delete(a); db.commit()
+        _r2_loeschen(keys)
     return RedirectResponse(f"/admin/wissen/b/{parent}" if parent else "/admin/wissen", status_code=303)
 
 
@@ -252,8 +359,11 @@ def wissen_import_seed(db: Session = Depends(get_db), _=Depends(get_admin_user))
 @admin_router.post("/reimport")
 def wissen_reimport(db: Session = Depends(get_db), _=Depends(get_admin_user)):
     """Verwirft ALLE Wissensartikel und lädt das Seed neu (überschreibt Anpassungen!)."""
+    keys = [d.r2_key for d in db.query(WissenDatei).all()]
+    db.query(WissenDatei).delete()
     db.query(Wissensartikel).delete()
     db.commit()
+    _r2_loeschen(keys)
     if not _load_seed(db):
         return RedirectResponse("/admin/wissen?fehler=kein_seed", status_code=303)
     return RedirectResponse("/admin/wissen?import=ok", status_code=303)
@@ -300,3 +410,13 @@ def portal_wissen_node(request: Request, aid: int, db: Session = Depends(get_db)
     return templates.TemplateResponse("portal/wissen_browse.html",
         tpl_context(request, aktuell=a, kinder=kinder, pfad=pfad,
                     inhalt_html=render_markdown(a.inhalt) if a.inhalt else None))
+
+
+@portal_router.get("/datei/{did}")
+def portal_wissen_pdf(did: int, db: Session = Depends(get_db), user=Depends(get_portal_user)):
+    """PDF nur, wenn der Artikel im Portal sichtbar ist."""
+    d = db.get(WissenDatei, did)
+    if not d or not _portal_filter(db.query(Wissensartikel).filter(
+            Wissensartikel.id == d.artikel_id)).first():
+        raise HTTPException(404)
+    return _pdf_link(d)
