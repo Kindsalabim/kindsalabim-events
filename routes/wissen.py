@@ -79,8 +79,7 @@ def wissen_browse(request: Request, aid: int, db: Session = Depends(get_db), _=D
         Wissensartikel.sortierung, Wissensartikel.titel).all()
     return templates.TemplateResponse("admin/wissen_browse.html",
         tpl_context(request, aktuell=a, kinder=kinder, pfad=breadcrumb(db, a),
-                    inhalt_html=render_markdown(a.inhalt) if a.inhalt else None, gesamt=None,
-                    datei_fehler=_PDF_FEHLER.get(request.query_params.get("datei_fehler", ""))))
+                    inhalt_html=render_markdown(a.inhalt) if a.inhalt else None, gesamt=None))
 
 
 def _aktionen():
@@ -148,7 +147,9 @@ def wissen_update(
     a.cover_bild = cover_bild.strip() or None
     a.aktion = aktion.strip() or None
     a.aktualisiert_am = datetime.now().isoformat(timespec="seconds")
+    alte_pdfs = pdfs_aufraeumen(db, a)
     db.commit()
+    _r2_loeschen(alte_pdfs)
     ziel = f"/admin/wissen/b/{a.parent_id}" if a.parent_id else "/admin/wissen"
     return RedirectResponse(ziel, status_code=303)
 
@@ -188,7 +189,7 @@ PDF_MAX_MB = 20
 _PDF_FEHLER = {
     "kein_pdf": "Nur PDF-Dateien sind möglich.",
     "zu_gross": f"Die Datei ist zu groß (höchstens {PDF_MAX_MB} MB).",
-    "leer": "Bitte zuerst eine PDF-Datei auswählen.",
+    "leer": "Die Datei ist leer.",
     "speicher": "Hochladen hat nicht geklappt (Speicher nicht erreichbar). Bitte später noch einmal.",
 }
 
@@ -220,43 +221,52 @@ def _keys_mit_unterseiten(db, a) -> list:
     return keys
 
 
-@admin_router.post("/{aid}/dateien")
-async def wissen_pdf_hochladen(aid: int, dateien: list[UploadFile] = File(default=[]),
+@admin_router.post("/{aid}/datei")
+async def wissen_pdf_hochladen(aid: int, datei: UploadFile = File(None),
                                db: Session = Depends(get_db), _=Depends(get_admin_user)):
+    """Knopf „PDF“ im Editor: lädt sofort hoch (ohne Neuladen) und gibt den Link zurück,
+    den der Editor an die Cursorstelle setzt."""
+    from fastapi.responses import JSONResponse
     a = db.query(Wissensartikel).filter(Wissensartikel.id == aid).first()
     if not a: raise HTTPException(404)
-    zurueck = f"/admin/wissen/b/{aid}"
-    gelesen = []
-    for f in dateien:
-        if not f.filename:
-            continue
-        data = await f.read()
-        if not data:
-            continue
-        if not data.startswith(b"%PDF"):
-            return RedirectResponse(f"{zurueck}?datei_fehler=kein_pdf#dateien", status_code=303)
-        if len(data) > PDF_MAX_MB * 1024 * 1024:
-            return RedirectResponse(f"{zurueck}?datei_fehler=zu_gross#dateien", status_code=303)
-        gelesen.append((f.filename, data))
-    if not gelesen:
-        return RedirectResponse(f"{zurueck}?datei_fehler=leer#dateien", status_code=303)
+
+    def fehler(code, status=400):
+        return JSONResponse({"fehler": _PDF_FEHLER[code]}, status_code=status)
+
+    data = await datei.read() if datei and datei.filename else b""
+    if not data:
+        return fehler("leer")
+    if not data.startswith(b"%PDF"):
+        return fehler("kein_pdf")
+    if len(data) > PDF_MAX_MB * 1024 * 1024:
+        return fehler("zu_gross")
     from routes.fotos import _r2_client
     client = _r2_client()
     if not client:
-        return RedirectResponse(f"{zurueck}?datei_fehler=speicher#dateien", status_code=303)
-    bucket = get_config()["r2_bucket"]
-    jetzt = datetime.now().isoformat(timespec="seconds")
-    for name, data in gelesen:
-        key = f"wissen/{aid}/{uuid.uuid4().hex}.pdf"
-        try:
-            client.put_object(Bucket=bucket, Key=key, Body=data, ContentType="application/pdf")
-        except Exception:
-            db.commit()   # schon hochgeladene PDFs dieser Auswahl behalten
-            return RedirectResponse(f"{zurueck}?datei_fehler=speicher#dateien", status_code=303)
-        db.add(WissenDatei(artikel_id=aid, r2_key=key, filename=name[:200],
-                           groesse=len(data), uploaded_at=jetzt))
-    db.commit()
-    return RedirectResponse(f"{zurueck}#dateien", status_code=303)
+        return fehler("speicher", 503)
+    key = f"wissen/{aid}/{uuid.uuid4().hex}.pdf"
+    try:
+        client.put_object(Bucket=get_config()["r2_bucket"], Key=key, Body=data,
+                          ContentType="application/pdf")
+    except Exception:
+        return fehler("speicher", 503)
+    d = WissenDatei(artikel_id=aid, r2_key=key, filename=datei.filename[:200],
+                    groesse=len(data), uploaded_at=datetime.now().isoformat(timespec="seconds"))
+    db.add(d); db.commit()
+    return {"id": d.id, "name": d.filename, "url": f"/admin/wissen/datei/{d.id}"}
+
+
+_DATEI_LINK_RE = re.compile(r"/wissen/datei/(\d+)")
+
+
+def pdfs_aufraeumen(db, a):
+    """PDFs, deren Link nicht mehr im Text steht, beim Speichern löschen (auch im R2)."""
+    genutzt = {int(x) for x in _DATEI_LINK_RE.findall(a.inhalt or "")}
+    weg = [d for d in a.dateien if d.id not in genutzt]
+    keys = [d.r2_key for d in weg]
+    for d in weg:
+        db.delete(d)
+    return keys
 
 
 def _pdf_link(d):
@@ -272,16 +282,6 @@ def wissen_pdf_oeffnen(did: int, db: Session = Depends(get_db), _=Depends(get_ad
     d = db.get(WissenDatei, did)
     if not d: raise HTTPException(404)
     return _pdf_link(d)
-
-
-@admin_router.post("/datei/{did}/delete")
-def wissen_pdf_loeschen(did: int, db: Session = Depends(get_db), _=Depends(get_admin_user)):
-    d = db.get(WissenDatei, did)
-    if not d: raise HTTPException(404)
-    aid, key = d.artikel_id, d.r2_key
-    db.delete(d); db.commit()
-    _r2_loeschen([key])
-    return RedirectResponse(f"/admin/wissen/b/{aid}#dateien", status_code=303)
 
 
 @admin_router.post("/{aid}/delete")
@@ -409,7 +409,8 @@ def portal_wissen_node(request: Request, aid: int, db: Session = Depends(get_db)
     pfad = [x for x in breadcrumb(db, a) if x.veroeffentlicht and x.sichtbarkeit in ("dienstleister", "beide")]
     return templates.TemplateResponse("portal/wissen_browse.html",
         tpl_context(request, aktuell=a, kinder=kinder, pfad=pfad,
-                    inhalt_html=render_markdown(a.inhalt) if a.inhalt else None))
+                    inhalt_html=render_markdown(a.inhalt).replace(
+                        "/admin/wissen/datei/", "/portal/wissen/datei/") if a.inhalt else None))
 
 
 @portal_router.get("/datei/{did}")

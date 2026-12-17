@@ -30,15 +30,6 @@
     {% include "admin/_wissen_inhalt.html" %}
     {% endif %}
 
-    {% if aktuell and aktuell.dateien %}
-    <div class="card p-6">
-      <h2 class="text-sm font-semibold mb-3" style="color:var(--ink-1)">Dateien zum Ansehen</h2>
-      {% for d in aktuell.dateien %}
-      <a href="/portal/wissen/datei/{{ d.id }}" target="_blank" rel="noopener" class="btn-secondary text-sm w-full mb-2" style="justify-content:flex-start;">📄 {{ d.filename }}</a>
-      {% endfor %}
-    </div>
-    {% endif %}
-
     {% if kinder %}
     <div class="grid grid-cols-2 gap-3">
       {% for k in kinder %}

@@ -1,5 +1,6 @@
-"""PDFs an Wissensartikeln (Aykut 17.12.2026): hochladen, öffnen, löschen; Portal nur,
-wenn der Artikel dort sichtbar ist. R2 ist hier ein Ersatz im Speicher, nie der echte."""
+"""PDFs in Wissensartikeln (Aykut 17.12.2026): Knopf „PDF“ im Editor lädt sofort hoch und
+setzt einen Link in den Text. Steht der Link beim Speichern nicht mehr im Text, wird das PDF
+gelöscht. Portal nur, wenn der Artikel dort sichtbar ist. R2 ist hier ein Ersatz im Speicher."""
 import pytest
 
 from conftest import login_portal
@@ -35,7 +36,7 @@ def r2(monkeypatch):
 def _artikel(**kw):
     s = SessionLocal()
     try:
-        w = Wissensartikel(titel=kw.pop("titel", "PDF-Artikel"), inhalt="Text",
+        w = Wissensartikel(titel=kw.pop("titel", "PDF-Artikel"), inhalt=kw.pop("inhalt", "Text"),
                            sichtbarkeit=kw.pop("sichtbarkeit", "beide"),
                            veroeffentlicht=True, parent_id=kw.pop("parent_id", None))
         s.add(w); s.commit()
@@ -53,78 +54,75 @@ def _dateien(aid):
         s.close()
 
 
-def test_hochladen_und_anzeigen(admin, r2):
+def _hoch(admin, aid, name="Ablauf.pdf", data=PDF):
+    return admin.post(f"/admin/wissen/{aid}/datei", files={"datei": (name, data, "application/pdf")})
+
+
+def _speichern(admin, aid, inhalt):
+    return admin.post(f"/admin/wissen/{aid}/edit", follow_redirects=False,
+                      data={"titel": "PDF-Artikel", "inhalt": inhalt, "sichtbarkeit": "beide",
+                            "veroeffentlicht": "true"})
+
+
+def test_hochladen_gibt_link_fuer_den_editor(admin, r2):
     aid = _artikel()
-    r = admin.post(f"/admin/wissen/{aid}/dateien", follow_redirects=False,
-                   files=[("dateien", ("Ablauf.pdf", PDF, "application/pdf")),
-                          ("dateien", ("Lageplan.pdf", PDF, "application/pdf"))])
-    assert r.status_code == 303 and "datei_fehler" not in r.headers["location"]
-    d = _dateien(aid)
-    assert [x[1] for x in d] == ["Ablauf.pdf", "Lageplan.pdf"]
-    assert all(x[2].startswith(f"wissen/{aid}/") and x[2] in r2.objekte for x in d)
-    h = admin.get(f"/admin/wissen/b/{aid}").text
-    assert "Ablauf.pdf" in h and f"/admin/wissen/datei/{d[0][0]}" in h
-    o = admin.get(f"/admin/wissen/datei/{d[0][0]}", follow_redirects=False)
-    assert o.status_code == 303 and o.headers["location"] == f"https://r2.example/{d[0][2]}"
+    r = _hoch(admin, aid)
+    assert r.status_code == 200
+    j = r.json()
+    assert j["name"] == "Ablauf.pdf" and j["url"] == f"/admin/wissen/datei/{j['id']}"
+    (did, _, key), = _dateien(aid)
+    assert did == j["id"] and key.startswith(f"wissen/{aid}/") and key in r2.objekte
+    o = admin.get(j["url"], follow_redirects=False)
+    assert o.status_code == 303 and o.headers["location"] == f"https://r2.example/{key}"
 
 
-def test_kein_pdf_wird_abgelehnt(admin, r2):
+def test_editor_hat_den_knopf(admin):
     aid = _artikel()
-    r = admin.post(f"/admin/wissen/{aid}/dateien", follow_redirects=False,
-                   files=[("dateien", ("bild.pdf", b"\x89PNG....", "application/pdf"))])
-    assert "datei_fehler=kein_pdf" in r.headers["location"]
-    assert _dateien(aid) == [] and r2.objekte == {}
-    assert "Nur PDF-Dateien" in admin.get(f"/admin/wissen/b/{aid}?datei_fehler=kein_pdf").text
+    h = admin.get(f"/admin/wissen/{aid}/edit").text
+    assert "'pdf'" in h and f"/admin/wissen/{aid}/datei" in h
+    assert "zuerst einmal speichern" in admin.get("/admin/wissen/new").text
 
 
-def test_zu_gross(admin, r2, monkeypatch):
+def test_kein_pdf_zu_gross_kein_speicher(admin, r2, monkeypatch):
+    aid = _artikel()
+    r = _hoch(admin, aid, "bild.pdf", b"\x89PNG....")
+    assert r.status_code == 400 and "Nur PDF" in r.json()["fehler"]
     monkeypatch.setattr(wissen, "PDF_MAX_MB", 0)
-    aid = _artikel()
-    r = admin.post(f"/admin/wissen/{aid}/dateien", follow_redirects=False,
-                   files=[("dateien", ("gross.pdf", PDF, "application/pdf"))])
-    assert "datei_fehler=zu_gross" in r.headers["location"] and _dateien(aid) == []
-
-
-def test_ohne_speicher_klare_meldung(admin, monkeypatch):
+    assert "zu groß" in _hoch(admin, aid).json()["fehler"]
+    monkeypatch.setattr(wissen, "PDF_MAX_MB", 20)
     monkeypatch.setattr(fotos, "_r2_client", lambda: None)
-    aid = _artikel()
-    r = admin.post(f"/admin/wissen/{aid}/dateien", follow_redirects=False,
-                   files=[("dateien", ("a.pdf", PDF, "application/pdf"))])
-    assert "datei_fehler=speicher" in r.headers["location"] and _dateien(aid) == []
+    assert _hoch(admin, aid).status_code == 503
+    assert _dateien(aid) == [] and r2.objekte == {}
 
 
-def test_loeschen_entfernt_auch_im_speicher(admin, r2):
+def test_link_weg_beim_speichern_loescht_das_pdf(admin, r2):
     aid = _artikel()
-    admin.post(f"/admin/wissen/{aid}/dateien",
-               files=[("dateien", ("weg.pdf", PDF, "application/pdf"))])
-    did, _, key = _dateien(aid)[0]
-    admin.post(f"/admin/wissen/datei/{did}/delete")
-    assert _dateien(aid) == [] and key in r2.geloescht
+    bleibt, weg = _hoch(admin, aid, "bleibt.pdf").json(), _hoch(admin, aid, "weg.pdf").json()
+    key_weg = [k for i, _, k in _dateien(aid) if i == weg["id"]][0]
+    _speichern(admin, aid, f'<p><a href="{bleibt["url"]}">📄 bleibt.pdf</a></p>')
+    assert [x[0] for x in _dateien(aid)] == [bleibt["id"]]
+    assert key_weg in r2.geloescht
 
 
 def test_artikel_loeschen_raeumt_pdfs_der_unterseiten_auf(admin, r2):
     oben = _artikel(titel="Oben")
     unten = _artikel(titel="Unten", parent_id=oben)
     for aid in (oben, unten):
-        admin.post(f"/admin/wissen/{aid}/dateien",
-                   files=[("dateien", (f"{aid}.pdf", PDF, "application/pdf"))])
+        _hoch(admin, aid, f"{aid}.pdf")
     keys = [_dateien(oben)[0][2], _dateien(unten)[0][2]]
     admin.post(f"/admin/wissen/{oben}/delete")
     assert _dateien(oben) == [] and _dateien(unten) == []
     assert set(keys) <= set(r2.geloescht)
 
 
-def test_portal_nur_wenn_artikel_sichtbar(client, admin, r2):
+def test_portal_link_und_sichtbarkeit(client, admin, r2):
     sichtbar = _artikel(titel="Für alle")
     intern = _artikel(titel="Intern", sichtbarkeit="admin")
-    for aid in (sichtbar, intern):
-        admin.post(f"/admin/wissen/{aid}/dateien",
-                   files=[("dateien", ("info.pdf", PDF, "application/pdf"))])
-    d_sichtbar, d_intern = _dateien(sichtbar)[0][0], _dateien(intern)[0][0]
+    d_s, d_i = _hoch(admin, sichtbar).json(), _hoch(admin, intern).json()
+    _speichern(admin, sichtbar, f'<p><a href="{d_s["url"]}">📄 Ablauf.pdf</a></p>')
     admin.cookies.clear()
     login_portal(client, make_dienstleister())
-    assert f"/portal/wissen/datei/{d_sichtbar}" in client.get(f"/portal/wissen/{sichtbar}").text
-    assert client.get(f"/portal/wissen/datei/{d_sichtbar}",
-                      follow_redirects=False).status_code == 303
-    assert client.get(f"/portal/wissen/datei/{d_intern}",
-                      follow_redirects=False).status_code == 404
+    h = client.get(f"/portal/wissen/{sichtbar}").text
+    assert f"/portal/wissen/datei/{d_s['id']}" in h and "/admin/wissen/datei/" not in h
+    assert client.get(f"/portal/wissen/datei/{d_s['id']}", follow_redirects=False).status_code == 303
+    assert client.get(f"/portal/wissen/datei/{d_i['id']}", follow_redirects=False).status_code == 404

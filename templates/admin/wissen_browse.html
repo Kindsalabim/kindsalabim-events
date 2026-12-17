@@ -79,38 +79,6 @@
 {% include "admin/_wissen_inhalt.html" %}
 {% endif %}
 
-<!-- PDFs zum Artikel (R2) -->
-{% if aktuell %}
-<div class="card p-7 mb-6 max-w-3xl" id="dateien">
-  <h2 class="text-sm font-semibold text-gray-900 mb-3">Dateien</h2>
-  {% if datei_fehler %}
-  <div class="mb-3 px-4 py-3 rounded-xl text-sm font-medium" style="background:var(--c-danger-bg);color:var(--c-danger);">{{ datei_fehler }}</div>
-  {% endif %}
-  {% if aktuell.dateien %}
-  <ul class="mb-4">
-    {% for d in aktuell.dateien %}
-    <li class="flex items-center justify-between gap-3 py-2 text-sm" style="border-bottom:1px solid #f1f5f9;">
-      <a href="/admin/wissen/datei/{{ d.id }}" target="_blank" rel="noopener" class="txt-link">📄 {{ d.filename }}</a>
-      <span class="flex items-center gap-3 shrink-0">
-        {% if d.groesse %}<span class="text-xs text-gray-500">{{ '%.1f'|format([d.groesse / 1048576, 0.1]|max) }} MB</span>{% endif %}
-        <form method="post" action="/admin/wissen/datei/{{ d.id }}/delete" onsubmit="return confirm('„{{ d.filename }}“ löschen?')">
-          <button class="text-xs text-red-600 hover:text-red-700">Löschen</button>
-        </form>
-      </span>
-    </li>
-    {% endfor %}
-  </ul>
-  {% else %}
-  <p class="text-sm text-gray-500 mb-3">Noch keine PDFs an diesem Artikel.</p>
-  {% endif %}
-  <form method="post" action="/admin/wissen/{{ aktuell.id }}/dateien" enctype="multipart/form-data" class="flex items-center gap-2 flex-wrap">
-    <input type="file" name="dateien" accept="application/pdf,.pdf" multiple required class="text-sm">
-    <button class="btn-secondary text-sm">PDF hochladen</button>
-  </form>
-  <p class="text-xs text-gray-500 mt-2">Höchstens 20 MB pro Datei. Dienstleister sehen die PDFs nur, wenn sie den Artikel sehen.</p>
-</div>
-{% endif %}
-
 <!-- Erststart: Import-Angebot -->
 {% if aktuell is none and not kinder %}
 <div class="card p-10 text-center">

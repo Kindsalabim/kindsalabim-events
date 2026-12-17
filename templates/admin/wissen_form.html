@@ -135,7 +135,7 @@ const quill = new Quill('#editor', {
         [{ color: [] }, { background: [] }],
         [{ list: 'ordered' }, { list: 'bullet' }, { list: 'check' }],
         ['aufklapp'],
-        ['link', 'image'],
+        ['link', 'image', 'pdf'],
         ['clean'],
       ],
       handlers: {
@@ -146,6 +146,38 @@ const quill = new Quill('#editor', {
           const start = r.index - off;
           if (quill.getText(start, 1) === '>') quill.deleteText(start, 1, 'user');
           else quill.insertText(start, '>', 'user');
+        },
+        // PDF: sofort hochladen (ohne Neuladen, ungespeicherter Text bleibt), dann als Link
+        // an die Cursorstelle. Entfernt man den Link und speichert, wird das PDF gelöscht.
+        pdf: function () {
+          {% if not a %}
+          alert('Bitte den Artikel zuerst einmal speichern, dann kannst du PDFs einfügen.');
+          return;
+          {% endif %}
+          const input = document.createElement('input');
+          input.type = 'file'; input.accept = 'application/pdf,.pdf';
+          input.onchange = async () => {
+            const f = input.files[0];
+            if (!f) return;
+            const range = quill.getSelection(true);
+            const fd = new FormData(); fd.append('datei', f);
+            const knopf = document.querySelector('.ql-toolbar .ql-pdf');
+            knopf.disabled = true; knopf.classList.add('laedt');
+            try {
+              const r = await fetch('/admin/wissen/{{ a.id if a else 0 }}/datei', { method: 'POST', body: fd });
+              const j = await r.json().catch(() => ({}));
+              if (!r.ok) { alert(j.fehler || 'Hochladen hat nicht geklappt.'); return; }
+              const text = '📄 ' + j.name;
+              quill.insertText(range.index, text, 'link', j.url, 'user');
+              quill.insertText(range.index + text.length, ' ', 'link', false, 'user');
+              quill.setSelection(range.index + text.length + 1, 0);
+            } catch (e) {
+              alert('Hochladen hat nicht geklappt. Bitte noch einmal versuchen.');
+            } finally {
+              knopf.disabled = false; knopf.classList.remove('laedt');
+            }
+          };
+          input.click();
         },
         image: function () {
           const input = document.createElement('input');
@@ -164,6 +196,7 @@ const quill = new Quill('#editor', {
 });
 document.querySelector('.ql-toolbar .ql-aufklapp').title = 'Aufklappbarer Abschnitt („>“ an den Zeilenanfang)';
 document.querySelector('.ql-toolbar .ql-list[value="check"]').title = 'Checkliste';
+document.querySelector('.ql-toolbar .ql-pdf').title = 'PDF einfügen (bis 20 MB)';
 // Bestehenden Inhalt laden. NICHT per root.innerHTML: Quill 2 löscht dabei
 // <ul>-Aufzählungen komplett (Confluence-Import). convert() übersetzt sauber.
 const inhaltOriginal = document.getElementById('inhalt').value;
@@ -196,6 +229,8 @@ function clearCover() {
 </script>
 <style>
 .ql-toolbar button.ql-aufklapp::after{content:"▸";font-size:22px;line-height:18px;color:#444}
+.ql-toolbar button.ql-pdf::after{content:"PDF";font-size:10px;font-weight:700;letter-spacing:.02em;color:#444;border:1.5px solid #444;border-radius:3px;padding:0 2px;line-height:14px}
+.ql-toolbar button.ql-pdf.laedt{opacity:.4;cursor:wait}
 #editor .ql-editor { min-height: 280px; font-size: 15px; }
 #editor img { max-width: 100%; }
 </style>
