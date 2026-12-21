@@ -1,0 +1,101 @@
+{% extends "admin_base.html" %}
+{% from "macros.html" import time_select %}
+{% set active = 'dashboard' %}
+{% set labels = {'veranstaltungsort': 'Veranstaltungsort', 'rechnungsadresse': 'Rechnungsadresse',
+                 'vor_ort_name': 'Ansprechpartner vor Ort', 'vor_ort_telefon': 'Telefon vor Ort',
+                 'startzeit': 'Beginn'} %}
+{% set feld_cls = 'w-full border border-gray-200 rounded-lg px-3.5 py-2.5 text-sm bg-white focus-ring' %}
+{% block title %}Nachtrag aus der Mail – {{ cfg.app_name }}{% endblock %}
+{% block content %}
+
+<div class="mb-6">
+  <h1 class="text-2xl font-bold text-gray-900">Nachtrag aus der Mail</h1>
+</div>
+
+<div class="max-w-3xl rounded-xl border border-orange-200 bg-amber-50 px-4 py-3 mb-5 text-sm text-gray-900">
+  <p class="font-semibold">Neu aus der Mail{% if quelle %} ({{ quelle }}){% endif %}: bitte prüfen und speichern.</p>
+  <p class="mt-0.5">Gespeichert wird erst, wenn du auf „Speichern“ klickst.</p>
+</div>
+
+{% if ev %}
+<form method="post" action="/admin/events/{{ ev.id }}/nachtrag" class="card p-5 space-y-5 max-w-3xl">
+  <p class="text-sm text-gray-700">
+    <a href="/admin/events/{{ ev.id }}" class="font-semibold text-gray-900 hover:underline">{{ ev.kunde_firma }}</a>
+    · {{ ev.anlass }} · {{ ev.datum|de_date if ev.datum else '' }}{% if ev.startzeit %}, {{ ev.startzeit }} Uhr{% endif %}
+  </p>
+
+  {% if not neu %}
+  <p class="text-sm text-gray-600">Der Link enthält keine neuen Angaben.</p>
+  {% endif %}
+
+  {% for f, wert in neu.items() %}
+  {% set geaendert = wert != alt[f] %}
+  <div class="rounded-lg {% if geaendert %}bg-amber-50 border border-orange-200{% else %}border border-gray-100{% endif %} p-3">
+    <input type="hidden" name="felder" value="{{ f }}">
+    <label class="block text-sm font-medium text-gray-700 mb-1.5">{{ labels[f] }}
+      {% if geaendert %}<span class="ml-1 text-xs font-semibold text-amber-600">neu</span>
+      {% else %}<span class="ml-1 text-xs font-normal text-gray-500">unverändert</span>{% endif %}
+    </label>
+    {% if f == 'startzeit' %}
+      {{ time_select('startzeit', wert, feld_cls) }}
+    {% else %}
+      <input type="text" name="{{ f }}" value="{{ wert }}" class="{{ feld_cls }}">
+    {% endif %}
+    {% if geaendert %}
+    <p class="mt-1 text-xs text-gray-500">Bisher: {% if alt[f] %}<span class="line-through">{{ alt[f] }}{% if f == 'startzeit' %} Uhr{% endif %}</span>{% else %}leer{% endif %}</p>
+    {% endif %}
+    {% if f == 'rechnungsadresse' %}
+    <p class="mt-1 text-xs text-gray-500">Wird an der PLZ in Name, Straße und PLZ & Ort geteilt (Angaben „Für die Rechnung“).</p>
+    {% endif %}
+  </div>
+  {% if f == 'startzeit' %}
+  <div class="rounded-lg border border-gray-100 p-3">
+    <label class="block text-sm font-medium text-gray-700 mb-1.5">Ende <span class="text-xs font-normal text-gray-500">bitte prüfen, die Mail nennt nur den Beginn</span></label>
+    {{ time_select('endzeit', ev.endzeit or '', feld_cls) }}
+  </div>
+  {% endif %}
+  {% endfor %}
+
+  {% if serie %}
+  <label class="flex items-start gap-2 text-sm text-gray-700">
+    <input type="checkbox" name="alle_tage" value="Ja" checked class="mt-0.5">
+    <span>Für alle {{ serie|length }} Tage übernehmen
+      <span class="block text-xs text-gray-500">Gilt für Adresse, Rechnungsadresse und Ansprechpartner. Eine neue Uhrzeit gilt nur für diesen Tag.</span></span>
+  </label>
+  {% endif %}
+
+  <div class="flex items-center gap-3 pt-1">
+    <button type="submit" class="btn-primary px-5 py-2.5"{% if not neu %} disabled{% endif %}>Speichern</button>
+    <a href="/admin/events/{{ ev.id }}" class="text-sm text-gray-500 hover:text-gray-700">Abbrechen</a>
+  </div>
+</form>
+
+{% else %}
+<div class="card p-5 max-w-3xl space-y-4">
+  {% if kandidaten %}
+  <p class="text-sm text-gray-700">Das Event ist nicht eindeutig. Bitte wähle das richtige aus:</p>
+  <ul class="divide-y divide-gray-100">
+    {% for k in kandidaten %}
+    <li class="py-2 flex items-center justify-between gap-3 text-sm">
+      <span><span class="font-medium text-gray-900">{{ k.kunde_firma }}</span> · {{ k.anlass }} · {{ k.datum|de_date if k.datum else '' }}{% if k.startzeit %}, {{ k.startzeit }} Uhr{% endif %}{% if k.veranstaltungsort %} · {{ k.veranstaltungsort }}{% endif %}</span>
+      <a href="/admin/events/nachtrag?{{ weiter|urlencode }}&event_id={{ k.id }}" class="text-sm text-blue-600 hover:underline shrink-0">Dieses Event</a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="text-sm text-gray-700">Kein passendes Event gefunden{% if such.ab_nummer %} (gesucht: {{ such.ab_nummer }}{% if such.datum %}, {{ such.datum }}{% endif %}){% endif %}.
+    Ist das Event schon angelegt? Sonst die Angaben unten abschreiben.</p>
+  {% endif %}
+  {% if neu %}
+  <div>
+    <p class="text-sm font-semibold text-gray-900 mb-1">Neue Angaben zum Abschreiben</p>
+    <dl class="text-sm space-y-1">
+      {% for f, wert in neu.items() %}
+      <div class="flex gap-3"><dt class="text-gray-500 w-40 shrink-0">{{ labels[f] }}</dt><dd class="text-gray-900">{{ wert }}</dd></div>
+      {% endfor %}
+    </dl>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

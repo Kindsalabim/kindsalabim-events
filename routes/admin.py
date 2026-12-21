@@ -1391,6 +1391,133 @@ def _briefing_luecken(ev, anfragen) -> list:
     return luecken
 
 
+# ── Nachtrag aus einer Kundenmail (Link vom Anfrage-Assistenten) ──────────────
+# Der Kunde schickt nach der AB neue Angaben (Adresse, Rechnungsadresse, Ansprech-
+# partner vor Ort, Uhrzeit). Der Assistent öffnet diesen Link, Aykut prüft und
+# speichert. Vertrag: SCHNITTSTELLEN.md 1.x „Nachtrag-Link“ / 2.2 (Fall Spiegelhoff,
+# AB0650, Aykut 21.12.2026).
+
+_NACHTRAG_FELDER = ("veranstaltungsort", "rechnungsadresse", "vor_ort_name",
+                    "vor_ort_telefon", "startzeit")
+
+
+def _nachtrag_suchen(db, q: dict) -> tuple:
+    """(Treffer, Kandidaten). Stufen: event_id → AB-Nummer im Dateinamen einer
+    angehängten AB → Datum + Kunden-Mail → Datum + Firma. Die erste Stufe mit genau
+    einem Event gewinnt; findet eine Stufe mehrere, sind das die Kandidaten."""
+    eid = (q.get("event_id") or "").strip()
+    if eid.isdigit():
+        ev = db.query(Event).filter(Event.id == int(eid)).first()
+        if ev:
+            return ev, []
+    try:
+        tag = date.fromisoformat((q.get("datum") or "").strip())
+    except ValueError:
+        tag = None
+    stufen = []
+    nr = (q.get("ab_nummer") or "").strip()
+    if nr:
+        s = (db.query(Event).join(EventDatei, EventDatei.event_id == Event.id)
+             .filter(EventDatei.typ == "auftragsbestaetigung",
+                     func.lower(EventDatei.filename).contains(nr.lower())))
+        stufen.append(s)
+        if tag:
+            stufen.append(s.filter(Event.datum == tag))
+    mail = (q.get("kunde_email") or "").strip().lower()
+    firma = (q.get("kunde_firma") or "").strip().lower()
+    if tag and mail:
+        stufen.append(db.query(Event).filter(Event.datum == tag,
+                                             func.lower(Event.kunde_email) == mail))
+    if tag and firma:
+        stufen.append(db.query(Event).filter(Event.datum == tag,
+                                             func.lower(Event.kunde_firma) == firma))
+    kandidaten = []
+    for s in stufen:
+        treffer = s.distinct().order_by(Event.datum, Event.startzeit).all()
+        if len(treffer) == 1:
+            return treffer[0], []
+        if treffer and not kandidaten:
+            kandidaten = treffer
+    if not kandidaten and tag:
+        kandidaten = (db.query(Event).filter(Event.datum == tag)
+                      .order_by(Event.startzeit).all())
+    return None, kandidaten
+
+
+def _rechnung_text(ev) -> str:
+    return ", ".join(p for p in (ev.cl_rechnung_firma, ev.cl_rechnung_strasse,
+                                  ev.cl_rechnung_plz_ort) if p)
+
+
+def _vor_ort_alt(ev) -> tuple:
+    return (ev.cl_ansprechpartner_name or ev.vor_ort_name or "",
+            ev.cl_ansprechpartner_mobil or ev.vor_ort_telefon or "")
+
+
+@router.get("/events/nachtrag", response_class=HTMLResponse)
+def nachtrag_form(request: Request, db: Session = Depends(get_db), _=Depends(get_admin_user)):
+    q = dict(request.query_params)
+    neu = {f: (q.get(f) or "").strip() for f in _NACHTRAG_FELDER if (q.get(f) or "").strip()}
+    ev, kandidaten = _nachtrag_suchen(db, q)
+    if not ev:
+        weiter = {k: v for k, v in q.items() if k != "event_id"}
+        return templates.TemplateResponse("admin/nachtrag.html", tpl_context(
+            request, ev=None, kandidaten=kandidaten, neu=neu, quelle=q.get("quelle", ""),
+            such=q, weiter=weiter))
+    vo_name, vo_tel = _vor_ort_alt(ev)
+    alt = {"veranstaltungsort": ev.veranstaltungsort or "", "rechnungsadresse": _rechnung_text(ev),
+           "vor_ort_name": vo_name, "vor_ort_telefon": vo_tel, "startzeit": ev.startzeit or ""}
+    from routes.checklist import serie_von
+    return templates.TemplateResponse("admin/nachtrag.html", tpl_context(
+        request, ev=ev, kandidaten=[], neu=neu, alt=alt, quelle=q.get("quelle", ""),
+        serie=serie_von(db, ev)))
+
+
+@router.post("/events/{event_id}/nachtrag")
+def nachtrag_speichern(
+    event_id: int, background_tasks: BackgroundTasks, db: Session = Depends(get_db),
+    _=Depends(get_admin_user),
+    felder: list = Form([]), veranstaltungsort: str = Form(""), rechnungsadresse: str = Form(""),
+    vor_ort_name: str = Form(""), vor_ort_telefon: str = Form(""),
+    startzeit: str = Form(""), endzeit: str = Form(""), alle_tage: str = Form(""),
+):
+    ev = db.query(Event).filter(Event.id == event_id).first()
+    if not ev:
+        raise HTTPException(404)
+    from routes.checklist import serie_von, ort_speichern
+    tage = (serie_von(db, ev) if alle_tage == "Ja" else []) or [ev]
+    for tag in tage:
+        if "veranstaltungsort" in felder and veranstaltungsort.strip():
+            tag.veranstaltungsort = veranstaltungsort.strip()
+            # Briefing und Portal lesen die Anschrift aus den Checklisten-Feldern
+            ort_speichern(tag, False, *_ort_aufteilen(veranstaltungsort))
+        if "rechnungsadresse" in felder and rechnungsadresse.strip():
+            name, strasse, plz_ort = _ort_aufteilen(rechnungsadresse)
+            tag.cl_rechnung_firma = name or None
+            tag.cl_rechnung_strasse = strasse or None
+            tag.cl_rechnung_plz_ort = plz_ort or None
+        if "vor_ort_name" in felder or "vor_ort_telefon" in felder:
+            # Checkliste hat Vorrang im Briefing → dort mitändern, sonst bliebe der alte Wert
+            if "vor_ort_name" in felder:
+                tag.vor_ort_name = vor_ort_name.strip() or None
+                if tag.cl_ansprechpartner_name:
+                    tag.cl_ansprechpartner_name = vor_ort_name.strip()
+            if "vor_ort_telefon" in felder:
+                tag.vor_ort_telefon = vor_ort_telefon.strip() or None
+                if tag.cl_ansprechpartner_mobil:
+                    tag.cl_ansprechpartner_mobil = vor_ort_telefon.strip()
+    # Neue Uhrzeit gilt nur für diesen Tag, nie für die ganze Serie (Aykut 21.12.2026)
+    if "startzeit" in felder and startzeit:
+        ev.startzeit = startzeit
+        if endzeit:
+            ev.endzeit = endzeit
+    db.commit()
+    import calendar_service
+    for tag in tage:
+        background_tasks.add_task(calendar_service.sync_event_async, tag.id)
+    return RedirectResponse(f"/admin/events/{event_id}", status_code=303)
+
+
 @router.get("/events/{event_id}", response_class=HTMLResponse)
 def event_detail(request: Request, event_id: int, db: Session = Depends(get_db), _=Depends(get_admin_user)):
     ev = db.query(Event).filter(Event.id == event_id).first()
