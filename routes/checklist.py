@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Request, Depends, Form
+from fastapi import APIRouter, Request, Depends, Form, BackgroundTasks
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
@@ -66,6 +66,7 @@ def checklist_show(token: str, request: Request, db: Session = Depends(get_db)):
 def checklist_submit(
     token: str,
     request: Request,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     ansprechpartner_name:  str = Form(""),
     ansprechpartner_mobil: str = Form(""),
@@ -150,6 +151,10 @@ def checklist_submit(
     for tag in (serie or [ev]):
         tag.status = auto_status(tag, db)
     db.commit()
+    # Ansprechpartner vor Ort aus der Checkliste in die Kalenderbeschreibung
+    import calendar_service
+    for tag in (serie or [ev]):
+        background_tasks.add_task(calendar_service.sync_event_async, tag.id)
 
     # Glocke + (abschaltbare) Admin-Mail, bei einer Serie einmal für alle Tage
     from notifications import notify, mail_enabled

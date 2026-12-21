@@ -2774,7 +2774,8 @@ def briefing_edit(request: Request, event_id: int, uebernehmen: int = 0,
 
 @router.post("/events/{event_id}/checklist/edit")
 def briefing_edit_save(
-    request: Request, event_id: int, db: Session = Depends(get_db), _=Depends(get_admin_user),
+    request: Request, event_id: int, background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db), _=Depends(get_admin_user),
     ansprechpartner_name: str = Form(""), ansprechpartner_mobil: str = Form(""),
     firma_name: str = Form(""), strasse: str = Form(""), plz_ort: str = Form(""),
     ort_gleich: str = Form(""), ort_name: str = Form(""), ort_strasse: str = Form(""),
@@ -2814,6 +2815,10 @@ def briefing_edit_save(
     for tag in tage:
         tag.status = auto_status(tag, db)
     db.commit()
+    # Ansprechpartner vor Ort steht in der Kalenderbeschreibung → neu schreiben
+    import calendar_service
+    for tag in tage:
+        background_tasks.add_task(calendar_service.sync_event_async, tag.id)
     return RedirectResponse(f"/admin/events/{event_id}?briefing_edit=1", status_code=303)
 
 

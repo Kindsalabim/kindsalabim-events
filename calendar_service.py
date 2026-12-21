@@ -338,6 +338,12 @@ def _description(ev) -> str:
         lines.append(f"Kunde: {kunde}")
     if ev.kunde_telefon:
         lines.append(f"Tel: {ev.kunde_telefon}")
+    # Ansprechpartner vor Ort, gleiche Reihenfolge wie Event-Seite und Briefing:
+    # Checkliste → Feld „Vor Ort“ (Aykut 21.12.2026: fehlte im Kalender, v. a. bei Zaubershows)
+    vo_name = (getattr(ev, "cl_ansprechpartner_name", None) or getattr(ev, "vor_ort_name", None) or "").strip()
+    vo_tel = (getattr(ev, "cl_ansprechpartner_mobil", None) or getattr(ev, "vor_ort_telefon", None) or "").strip()
+    if vo_name or vo_tel:
+        lines.append("Vor Ort: " + " · ".join(p for p in [vo_name, vo_tel] if p))
     if ev.produkte:
         lines.append(f"Produkte: {ev.produkte}")
     team = []
