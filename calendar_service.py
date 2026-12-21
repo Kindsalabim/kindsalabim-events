@@ -22,6 +22,7 @@ Kürzel aus den gebuchten Aktionen (siehe _event_art):
 """
 import json
 import re
+import threading
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -34,13 +35,17 @@ _BASE_URL = "https://kindsalabim-events.onrender.com"
 # Events sind immer gebucht → blau/grün. Abgesagt → flamingo.
 # Reservierungen: anthrazit, nach Fristablauf flamingo (Umfärbung via Cron).
 
-_svc = None  # gecachter Client (einmal bauen, danach wiederverwenden)
+# Ein Client pro Thread: httplib2 ist nicht thread-sicher. Laufen mehrere
+# Hintergrund-Syncs gleichzeitig über EINEN Client, zerschießen sie sich die
+# SSL-Verbindung („bad record mac") bis zum Absturz mit Exit 134
+# („double free or corruption") – Vorfall 21.12.2026, 12 Events in Sekunden.
+_lokal = threading.local()
 
 
 def _service():
-    """Baut den Calendar-API-Client (gecacht) – oder None, wenn nicht konfiguriert.
-    Mit 15-s-Timeout, damit Netzwerk-Hänger nicht ewig blockieren."""
-    global _svc
+    """Baut den Calendar-API-Client (je Thread gecacht) – oder None, wenn nicht
+    konfiguriert. Mit 15-s-Timeout, damit Netzwerk-Hänger nicht ewig blockieren."""
+    _svc = getattr(_lokal, "svc", None)
     if _svc is not None:
         return _svc
     cfg = get_config()
@@ -59,6 +64,7 @@ def _service():
             _svc = build("calendar", "v3", http=authed, cache_discovery=False, static_discovery=True)
         except Exception:
             _svc = build("calendar", "v3", credentials=creds, cache_discovery=False, static_discovery=True)
+        _lokal.svc = _svc
         return _svc
     except Exception as e:
         print(f"Kalender-Service nicht verfügbar: {e}")
